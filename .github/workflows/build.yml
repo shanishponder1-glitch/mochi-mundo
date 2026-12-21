@@ -1,0 +1,70 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["packs/**", "**.md"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: build
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run sync
+      - name: Browser checks
+        run: npm test
+      - name: Signing key
+        id: key
+        env:
+          SIGNING: ${{ secrets.SIGNING }}
+        run: |
+          if [ -z "$SIGNING" ]; then echo "No SIGNING secret yet: building a test version only"; echo "signed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          SIGNING=$(printf %s "$SIGNING" | tr -d '[:space:]')
+          PW="${SIGNING%%:*}"; echo "::add-mask::$PW"
+          printf %s "${SIGNING#*:}" | base64 -d > "$RUNNER_TEMP/mochi.p12"
+          keytool -list -keystore "$RUNNER_TEMP/mochi.p12" -storepass "$PW" -alias mochi > /dev/null
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/mochi.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "signed=yes" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: |
+          chmod +x android/gradlew; cd android
+          if [ "${{ steps.key.outputs.signed }}" = yes ]; then
+            ./gradlew --no-daemon assembleRelease; cp app/build/outputs/apk/release/app-release.apk ../mochi-mundo.apk
+            APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            "$APKSIGNER" verify --print-certs ../mochi-mundo.apk
+          else
+            ./gradlew --no-daemon assembleDebug; cp app/build/outputs/apk/debug/app-debug.apk ../mochi-mundo.apk
+          fi
+          ls -l ../mochi-mundo.apk
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install and open on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash test/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: screens/ }
+      - name: Publish
+        if: steps.key.outputs.signed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${VERSION_CODE}" mochi-mundo.apk --title "Che, hablemos 1.0.${VERSION_CODE}" --notes "להתקנה בטלפון אנדרואיד. מתקינים מעל הגרסה הקודמת וההתקדמות נשארת."

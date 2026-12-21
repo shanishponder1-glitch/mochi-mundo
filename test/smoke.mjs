@@ -1,0 +1,72 @@
+// Runs the game in Chrome with a fake phone behind Capacitor and checks the phone-only features.
+import puppeteer from "puppeteer-core"; import http from "http"; import fs from "fs"; import path from "path"; import assert from "assert";
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const srv = http.createServer((q, r) => { const f = path.join("www", q.url === "/" ? "index.html" : q.url.split("?")[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(f)] || "" }); r.end(fs.readFileSync(f)); }).listen(0);
+const url = `http://localhost:${srv.address().port}/`; fs.mkdirSync("test/shots", { recursive: true });
+const b = await puppeteer.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+const errors = []; p.on("pageerror", e => errors.push(e.message)); p.on("dialog", d => d.dismiss());
+await p.setRequestInterception(true);
+let aiStatus = 200; const aiCalls = [];
+p.on("request", r => { const u = r.url(); if (u.startsWith(url) || u.startsWith("data:") || u.startsWith("blob:")) return r.continue();
+  const J = o => r.respond({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json", body: JSON.stringify(o) });
+  if (r.method() === "OPTIONS") return J({});
+  if (u.endsWith("packs/index.json")) return J({ packs: [{ id: "test-1", version: 1 }] });
+  if (u.endsWith("packs/test-1.json")) return J({ kind: "mochi-pack", id: "test-1", version: 1, lang: "es", level: 6, words: [["la palabrita <b>nueva", "מילה חדשה", "בדיקה"], ["hola", "כפול", "בדיקה"]] });
+  if (u.includes("releases/latest")) return J({ tag_name: "v1.0.99", assets: [{ name: "a.apk", browser_download_url: "https://github.com/x/a.apk" }] });
+  if (u.includes("generativelanguage")) { aiCalls.push(u); return aiStatus === 200 ? J({ candidates: [{ content: { parts: [{ text: '{"reply":"¡Hola! ¿Cómo andás?","he":"היי","fix":"","better":"","words":[]}' }] } }] }) : r.respond({ status: aiStatus, headers: { "access-control-allow-origin": "*" }, body: "{}" }); }
+  r.abort(); });
+await p.evaluateOnNewDocument(() => {
+  const log = window.__calls = [], ls = {}; let id = 0;
+  const emit = (pl, ev, d) => (ls[pl + ev] || []).forEach(f => f(d));
+  window.__mic = "ok"; window.__pending = [];
+  const impl = {
+    Mic: { start: async () => { if (__mic === "deny") throw { message: "not-allowed", code: "not-allowed" }; const s = ++id; setTimeout(() => { emit("Mic", "mic", { session: s, type: "partial", value: "hoy" }); if (__mic === "ok") emit("Mic", "mic", { session: s, type: "final", value: "hoy trabajé" }); else emit("Mic", "mic", { session: s, type: "error", value: "no-speech" }); emit("Mic", "mic", { session: s, type: "end", value: "" }); }, 50); return { session: s }; }, stop: async () => {} },
+    TextToSpeech: { getSupportedVoices: async () => ({ voices: [{ name: "en", lang: "en-US", voiceURI: "en", localService: true }, { name: "es-us-1", lang: "es-US", voiceURI: "es-us-1", localService: true }, { name: "es-es-1", lang: "es-ES", voiceURI: "es-es-1", localService: true }] }), speak: async () => {}, stop: async () => {} },
+    LocalNotifications: { requestPermissions: async () => ({ display: "granted" }), checkPermissions: async () => ({ display: "granted" }), getPending: async () => ({ notifications: __pending }), cancel: async () => { __pending = []; }, schedule: async o => { __pending = o.notifications; return o; }, createChannel: async () => {}, removeAllDeliveredNotifications: async () => {} },
+    Filesystem: { writeFile: async o => ({ uri: "file:///x/" + o.path }) }, Share: { share: async () => ({}) }, App: { getInfo: async () => ({ version: "1.0.1", build: "1" }), minimizeApp: async () => {} }
+  };
+  const Plugins = {}; window.Capacitor = { Plugins, PluginHeaders: Object.keys(impl).map(name => ({ name, methods: [...Object.keys(impl[name]).map(n => ({ name: n, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener" }] })),
+    getPlatform: () => "android", isNativePlatform: () => true, isPluginAvailable: () => true,
+    nativePromise: (pl, m, o) => { log.push([pl, m, o]); return impl[pl][m](o); },
+    nativeCallback: (pl, m, o, cb) => { if (m === "addListener") (ls[pl + o.eventName] = ls[pl + o.eventName] || []).push(cb); return Promise.resolve("cb" + ++id); } };
+  window.androidBridge = { postMessage() {} }; window.__emit = emit;
+});
+const sleep = ms => new Promise(r => setTimeout(r, ms)), calls = (pl, m) => p.evaluate((a, c) => __calls.filter(x => x[0] === a && x[1] === c), pl, m);
+const shot = n => p.screenshot({ path: `test/shots/${n}.png` });
+await p.goto(url); await sleep(800); await shot("1-creator");
+await p.click("#done"); await sleep(1500); await shot("2-home");
+assert(await p.evaluate(() => !!__mm.G().pets.es), "pet created");
+await p.evaluate(() => { __mm.openSettings(); document.querySelector("#s-test").click(); }); await sleep(200);
+let sp = await calls("TextToSpeech", "speak"); assert(sp.length, "spoke"); assert.equal(sp.at(-1)[2].voice, 1, "latin american voice, original index");
+await p.evaluate(() => __mm.closeSheet());
+// microphone in a guided chat
+await p.evaluate(() => __mm.openChat()); await sleep(200); await shot("3-guided");
+await p.click("#gmic"); await sleep(250); assert.equal(await p.$eval("#gin", e => e.value), "hoy trabajé"); assert(!(await p.$eval("#gmic", e => e.dataset.on)), "mic released");
+await p.click("#gsend"); await sleep(300); assert(await p.$("#gnext")); await shot("4-guided-answer");
+await p.click("#gnext"); await sleep(100); await p.evaluate(() => { __mic = "silent"; }); await p.click("#gmic"); await sleep(250); assert(!(await p.$eval("#gmic", e => e.dataset.on)), "mic released after silence");
+// settings, AI key
+await p.evaluate(() => { __mm.closeSheet(); __mm.openSettings(); }); await sleep(200); await p.$eval("#s-native", e => e.scrollIntoView()); await shot("5-settings");
+await p.type("#n-key", "KEY"); await p.click("#n-keysave"); await sleep(400); assert.equal(await p.evaluate(() => localStorage["mm-ai-key"]), "KEY");
+await p.evaluate(() => { __mm.closeSheet(); __mm.openChat(); }); await sleep(150); await p.click("#begin"); await sleep(400); assert.match(await p.$eval("#log", e => e.textContent), /Cómo andás/); await shot("6-ai-chat");
+// key must never leave in a backup
+const text = await p.evaluate(() => { __mm.G().coins = 777; __mm.G().garden = { plots: [{ c: "tomate", t0: Date.now(), lw: Date.now() }, {}, {}, {}, {}] }; __mm.G().house.rooms.push("jardin"); return __mm.exportText(); }); assert(!text.includes("KEY")); assert.equal(JSON.parse(text).app, "mochi-mundo");
+// reminders
+const plan = await p.evaluate(() => MM.plan()); console.log(plan.map(n => new Date(n.at).toString().slice(0, 21) + " " + n.es + " | " + n.he).join("\n"));
+assert(plan.length > 3); for (const n of plan) { const h = new Date(n.at).getHours(); assert(h >= 9 && h < 22); }
+await p.evaluate(() => MM.hidden()); await sleep(300); const pend = await p.evaluate(() => __pending); assert.equal(pend.length, plan.length); assert(pend.every(n => n.isExactNotification === false));
+assert((await calls("Filesystem", "writeFile")).length, "auto backup");
+// back button
+await p.evaluate(() => { __mm.closeSheet(); __mm.enterRoom("map"); }); await sleep(300); await p.evaluate(() => __emit("App", "backButton", {})); await sleep(300); assert.equal(await p.evaluate(() => __mm.room()), "home");
+// packs + update check
+await p.evaluate(() => { __mm.closeSheet(); return MM.checkOnline(true); }); await p.reload(); await sleep(800);
+assert(await p.evaluate(() => LANGS.es.vocab.some(v => v.es === "la palabrita bnueva"))); assert.equal(await p.evaluate(() => LANGS.es.vocab.filter(v => v.es === "hola").length), 1);
+// restore on a clean phone, with the family name
+await p.evaluate(() => localStorage.clear()); await p.reload(); await sleep(600);
+const bk = JSON.parse(text); bk.partner = { es: "Beto", he: "בטו" };
+await p.evaluate(() => __mm.openSettings()); await sleep(200); await p.click("#n-load");
+await p.evaluate(() => { document.querySelector("#n-text").value = "zzz"; document.querySelector("#n-read").click(); }); assert.match(await p.$eval("#n-conf", e => e.textContent), /לא נקרא/);
+await p.evaluate(t => { document.querySelector("#n-text").value = t; document.querySelector("#n-read").click(); }, JSON.stringify(bk)); await p.$eval("#n-conf", e => e.scrollIntoView()); await shot("7-restore");
+await Promise.all([p.waitForNavigation(), p.click("#n-go")]); await sleep(800);
+assert.equal(await p.evaluate(() => __mm.G().coins), 777); assert(await p.evaluate(() => JSON.stringify(STORIES).includes("Beto") && !JSON.stringify(STORIES).includes("Nico"))); await shot("8-restored");
+assert.deepEqual(errors, []); console.log("all checks passed"); await b.close(); srv.close();

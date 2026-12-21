@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Che, hablemos</string>
+    <string name="title_activity_main">Che, hablemos</string>
+    <string name="package_name">app.mochimundo.che</string>
+    <string name="custom_url_scheme">app.mochimundo.che</string>
+</resources>

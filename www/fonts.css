@@ -1,0 +1,10 @@
+@font-face{font-family:'Rubik';font-weight:400;font-display:block;src:url(fonts/rubik-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Rubik';font-weight:400;font-display:block;src:url(fonts/rubik-hebrew-400-normal.woff2) format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'Rubik';font-weight:500;font-display:block;src:url(fonts/rubik-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Rubik';font-weight:500;font-display:block;src:url(fonts/rubik-hebrew-500-normal.woff2) format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'Rubik';font-weight:700;font-display:block;src:url(fonts/rubik-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Rubik';font-weight:700;font-display:block;src:url(fonts/rubik-hebrew-700-normal.woff2) format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'M PLUS Rounded 1c';font-weight:500;font-display:block;src:url(fonts/m-plus-rounded-1c-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'M PLUS Rounded 1c';font-weight:500;font-display:block;src:url(fonts/m-plus-rounded-1c-hebrew-500-normal.woff2) format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:'M PLUS Rounded 1c';font-weight:800;font-display:block;src:url(fonts/m-plus-rounded-1c-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'M PLUS Rounded 1c';font-weight:800;font-display:block;src:url(fonts/m-plus-rounded-1c-hebrew-800-normal.woff2) format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}

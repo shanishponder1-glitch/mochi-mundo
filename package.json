@@ -1,0 +1,27 @@
+{
+  "name": "mochi-mundo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Che, hablemos: personal Spanish learning game",
+  "scripts": {
+    "build": "esbuild src/native.js --bundle --minify-syntax --format=iife --target=chrome100 --outfile=www/native.js",
+    "sync": "npm run build && cap sync android",
+    "test": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "^9.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@fontsource/m-plus-rounded-1c": "^5.3.1",
+    "@fontsource/rubik": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0"
+  }
+}
