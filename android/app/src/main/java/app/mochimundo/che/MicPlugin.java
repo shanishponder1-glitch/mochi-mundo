@@ -3,6 +3,8 @@ package app.mochimundo.che;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -26,6 +28,21 @@ public class MicPlugin extends Plugin {
     private SpeechRecognizer recognizer;
     private int session = 0;
 
+    // Some phones' recognizers sometimes never answer. The watchdog then ends the session itself.
+    private static final int SILENT_MS = 12000;
+    private static final int AFTER_STOP_MS = 4000;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Listener current;
+    private final Runnable watchdog = () -> {
+        if (current != null) current.onError(SpeechRecognizer.ERROR_CLIENT);
+        release();
+    };
+
+    private void watch(int ms) {
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, ms);
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
         if (getPermissionState("mic") != PermissionState.GRANTED) {
@@ -47,7 +64,13 @@ public class MicPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            if (recognizer != null) recognizer.stopListening();
+            if (recognizer != null) {
+                recognizer.stopListening();
+                if (current != null) {
+                    current.stopping = true;
+                    watch(AFTER_STOP_MS);
+                }
+            }
             call.resolve();
         });
     }
@@ -63,7 +86,8 @@ public class MicPlugin extends Plugin {
                 release();
                 final int id = ++session;
                 recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-                recognizer.setRecognitionListener(new Listener(id));
+                current = new Listener(id);
+                recognizer.setRecognitionListener(current);
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
@@ -71,6 +95,7 @@ public class MicPlugin extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
                 recognizer.startListening(intent);
+                watch(SILENT_MS);
                 call.resolve(new JSObject().put("session", id));
             } catch (Exception e) {
                 release();
@@ -80,6 +105,8 @@ public class MicPlugin extends Plugin {
     }
 
     private void release() {
+        handler.removeCallbacks(watchdog);
+        current = null;
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
@@ -123,6 +150,16 @@ public class MicPlugin extends Plugin {
 
         private final int id;
         private boolean done = false;
+        private boolean stopping = false;
+
+        private void alive() {
+            if (!done && !stopping && current == this) watch(SILENT_MS);
+        }
+
+        private void finish() {
+            done = true;
+            if (current == this) handler.removeCallbacks(watchdog);
+        }
 
         Listener(int id) {
             this.id = id;
@@ -135,6 +172,7 @@ public class MicPlugin extends Plugin {
 
         @Override
         public void onPartialResults(Bundle b) {
+            alive();
             String t = first(b);
             if (!done && !t.isEmpty()) emit(id, "partial", t);
         }
@@ -142,7 +180,7 @@ public class MicPlugin extends Plugin {
         @Override
         public void onResults(Bundle b) {
             if (done) return;
-            done = true;
+            finish();
             String t = first(b);
             if (t.isEmpty()) emit(id, "error", "no-speech");
             else emit(id, "final", t);
@@ -152,25 +190,33 @@ public class MicPlugin extends Plugin {
         @Override
         public void onError(int code) {
             if (done) return;
-            done = true;
+            finish();
             emit(id, "error", errorName(code));
             emit(id, "end", "");
         }
 
         @Override
-        public void onReadyForSpeech(Bundle b) {}
+        public void onReadyForSpeech(Bundle b) {
+            alive();
+        }
 
         @Override
-        public void onBeginningOfSpeech() {}
+        public void onBeginningOfSpeech() {
+            alive();
+        }
 
         @Override
-        public void onRmsChanged(float v) {}
+        public void onRmsChanged(float v) {
+            alive();
+        }
 
         @Override
         public void onBufferReceived(byte[] b) {}
 
         @Override
-        public void onEndOfSpeech() {}
+        public void onEndOfSpeech() {
+            alive();
+        }
 
         @Override
         public void onEvent(int t, Bundle b) {}
