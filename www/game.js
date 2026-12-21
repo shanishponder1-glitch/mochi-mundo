@@ -360,21 +360,25 @@ function openVisit(n, atMyHome){
   const draw=root=>{
     const q=questFor(n); const has=(G.fridge[q.food]||0)>0||STAPLES.includes(q.food);
     const hi=atMyHome?rnd(L.quest.visit):rnd(L.quest.hi);
+    const marketTrip=()=>{ const need=!q.done; closeSheet(); openShop({n,atMyHome,food:need?q.food:null,es:need?L.quest.ask[q.tpl](L.indef(q.food)):"",he:need?L.quest.askHe(L.he(q.food)):""}); };
+    const wireMarket=r=>r.querySelectorAll("[data-market]").forEach(b=>b.onclick=marketTrip);
     root.innerHTML=`${sayBlock(N.draw(),hi,"",false)}
      <p style="font-size:20px;color:var(--pinkd);margin:10px 0 0">${"♥".repeat(hearts(n))}<span style="color:var(--line)">${"♥".repeat(10-hearts(n))}</span></p><p style="margin:0"><b>${esc(tierOf(n).he)}</b> <span class="muted" lang="es">(${esc(tierOf(n).es)})</span></p><p class="muted" style="margin-top:0">${nextTier(n)?`ב-${nextTier(n).h} לבבות: ${esc(nextTier(n).perk)}.`:"הגעתם לחברות הכי גבוהה ♥"} מדברים, עונים להודעות, נותנים מתנות ועוזרים, וזה גדל.</p>
      ${!atMyHome&&questAt(n)?`<div class="task">⭐ ${esc(questAt(n).he)}</div><div id="qstep"></div>`:""}
      <h3>בקשה של היום</h3>${q.done?`<p class="muted">עזרת היום. תודה!</p>`:`${sayBlock("",L.quest.ask[q.tpl](L.indef(q.food)),L.quest.askHe(L.he(q.food)),S.settings.listenFirst&&canSpeak())}
+       ${!has?`<button class="pri" data-market style="width:100%;margin:8px 0">🛒 אין לך את זה. לשוק, ולחזור אל ${esc(N.name)}</button>`:""}
        <div class="choices">${STAPLES.concat(EATS.filter(t=>G.fridge[t]>0)).map(id=>`<button class="choice" data-give="${id}">${ART.ITEMS[id]}<span class="es" lang="es">${esc(L.bare(id))}</span></button>`).join("")}</div>
-       ${!has?`<p class="muted">אין לך את זה במקרר. אפשר לקנות בשוק ולחזור.</p>`:""}`}
-     <h3>עוד</h3><div class="row"><button class="pri" id="talk">לדבר עם ${esc(N.name)}</button><button id="gift" ${f.gift===k?"disabled":""}>${f.gift===k?"נתת מתנה היום":"לתת מתנה מהמקרר"}</button></div><div id="gifts"></div>`;
-    wireSay(root, hi);
+`}
+     <h3>עוד</h3><div class="row"><button class="pri" id="talk">לדבר עם ${esc(N.name)}</button><button id="gift" ${f.gift===k?"disabled":""}>${f.gift===k?"נתת מתנה היום":"לתת מתנה מהמקרר"}</button>${has&&!q.done?`<button data-market>🛒 לשוק ולחזור</button>`:""}</div><div id="gifts"></div>`;
+    wireSay(root, hi); wireMarket(root);
     const qs=root.querySelector("#qstep"); if(qs){ const Q=questAt(n); renderStep(qs,Q,()=>{ draw(root); if(G.quests[Q.id].done){ closeSheet(); openQuest(Q.id); } }); }
     root.querySelectorAll("[data-give]").forEach(b=>b.onclick=()=>{ const id=b.dataset.give;
       if(id===q.food){ if(EATS.includes(id)) G.fridge[id]--; q.done=true; if(q.phone&&phoneTaskDone(n,"bring")) earn(4,b); addPts(n,2); earn(8,b); const t=rnd(L.quest.thanks); say(t); toast(t); bump("f",10); draw(root); }
       else { b.classList.add("wrongx"); const msg="No, eso es "+L.noun(id)+"."; say(msg); toast(msg+" ("+L.he(id)+")"); } });
     root.querySelector("#talk").onclick=()=>{ chat.scene="p-"+n; chat.msgs=[]; closeSheet(); openChat(); };
     const g=root.querySelector("#gift"); g.onclick=()=>{ const treats=EATS.filter(t=>G.fridge[t]>0);
-      root.querySelector("#gifts").innerHTML=treats.length?`<div class="choices">${treats.map(id=>`<button class="choice" data-gift="${id}">${ART.ITEMS[id]}<span class="es" lang="es">${esc(L.bare(id))}</span><small class="muted">×${G.fridge[id]}</small></button>`).join("")}</div>`:`<p class="muted">אין פינוקים במקרר. אפשר לקנות בשוק.</p>`;
+      root.querySelector("#gifts").innerHTML=treats.length?`<div class="choices">${treats.map(id=>`<button class="choice" data-gift="${id}">${ART.ITEMS[id]}<span class="es" lang="es">${esc(L.bare(id))}</span><small class="muted">×${G.fridge[id]}</small></button>`).join("")}</div>`:`<p class="muted">אין פינוקים במקרר.</p><button class="pri" data-market>🛒 לשוק ולחזור אל ${esc(N.name)}</button>`;
+      wireMarket(root.querySelector("#gifts"));
       root.querySelectorAll("[data-gift]").forEach(b=>b.onclick=()=>{ const id=b.dataset.gift; G.fridge[id]--; f.gift=k; const fav=P.fav.includes(id); addPts(n,fav?3:1); const t=fav?L.quest.fav:L.quest.gift; say(t); toast(t); draw(root); }); };
   };
   openSheet(atMyHome?N.name+" באה לבקר":"הבית של "+P.he, "", draw);
@@ -537,25 +541,28 @@ function openCloset(){
 }
 
 // ================= shop =================
-function openShop(){
+function openShop(back){
   let tab="comida", sub="living";
   const cats={comida:["אוכל",TREATS],ropa:["בגדים",[].concat(WEAR.hat,WEAR.neck,WEAR.face)],casa:["לבית",FURN]};
   const draw=root=>{
     const ids = tab==="casa" ? FURN_BY_ROOM[sub] : cats[tab][1];
-    root.innerHTML=`${sayBlock(ART.NPCS.neko.draw(),"¿Qué vas a llevar? Tocá una cosa para escuchar cómo se llama.","מה תיקחי? לחצי על משהו כדי לשמוע איך קוראים לו.",false)}
+    const bn=back?(()=>{ const N=ART.NPCS[back.n]; if(!back.food) return `<div class="task"><button class="pri" id="sback">↩ חזרה אל ${esc(N.name)}</button></div>`;
+      const have=STAPLES.includes(back.food)||(G.fridge[back.food]||0)>0;
+      return `${sayBlock(N.draw(),back.es,back.he,false)}<div class="task ${have?"done":""}">${have?`✓ יש לך את <bdi lang="es">${esc(L.bare(back.food))}</bdi>, אפשר לחזור`:`🛒 צריך לקנות: <b><bdi lang="es">${esc(L.bare(back.food))}</bdi></b> (${esc(L.he(back.food))})`}<button class="pri" id="sback">↩ חזרה אל ${esc(N.name)}</button></div>`; })():"";
+    root.innerHTML=`${bn}${sayBlock(ART.NPCS.neko.draw(),"¿Qué vas a llevar? Tocá una cosa para escuchar cómo se llama.","מה תיקחי? לחצי על משהו כדי לשמוע איך קוראים לו.",false)}
      <div class="tabs" style="margin-top:12px">${Object.entries(cats).map(([k,[he]])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${he}</button>`).join("")}</div>
      ${tab==="casa"?`<div class="chips" style="margin-top:8px">${[["living","סלון"],["cocina","מטבח"],["dormitorio","חדר שינה"],["bano","אמבטיה"],["jardin","גינה"],["especial","✨ מיוחדים"]].map(([k,he])=>`<button data-sub="${k}" aria-pressed="${k===sub}">${he}</button>`).join("")}</div>`:""}<div class="shop">${ids.map(id=>{ const own=tab==="ropa"&&G.own.includes(id); const nF=tab==="casa"?G.furn.filter(f=>f.id===id).length:0; const pic=tab==="ropa"?ART.wearPreview(Object.keys(WEAR).find(s=>WEAR[s].includes(id)),id):ART.ITEMS[id];
        return `<div class="it choice ${own?"owned":""}"><button class="ghost" data-hear="${id}" style="padding:0;min-height:0">${pic}</button><span class="es" lang="es">${esc(L.noun(id))}</span><small class="muted" data-he hidden>${esc(L.he(id))}</small>
         ${own?`<small>כבר שלך</small>`:`<button class="pri" data-buy="${id}" ${G.coins<PRICES[id]?"disabled":""} style="min-height:36px;padding:4px 12px"><span class="price"><i></i>${PRICES[id]}</span></button>`}${tab==="comida"&&G.fridge[id]?`<small class="muted">במקרר: ${G.fridge[id]}</small>`:""}${nF?`<small class="muted">יש לך: ${nF}</small>`:""}</div>`; }).join("")}</div>`;
-    wireSay(root,"¿Qué vas a llevar?");
+    wireSay(root,"¿Qué vas a llevar?"); root.querySelector("#sback")?.addEventListener("click",()=>closeSheet());
     root.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; draw(root); });
     root.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ sub=b.dataset.sub; draw(root); });
     root.querySelectorAll("[data-hear]").forEach(b=>b.onclick=()=>{ const id=b.dataset.hear; say(L.noun(id)); b.parentElement.querySelector("[data-he]").hidden=false; meet(wordFor(L.noun(id))?.id||""); });
     root.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{ const id=b.dataset.buy, pr=PRICES[id]; if(G.coins<pr) return;
       G.coins-=pr; if(tab==="comida") G.fridge[id]=(G.fridge[id]||0)+1; else if(tab==="casa") G.furn.push({u:id+Date.now().toString(36),id,room:null,x:50,y:70}); else G.own.push(id);
-      saveG(); renderHud(); say("¡Gracias! Acá tenés "+L.noun(id)+"."); toast("נקנה! "+(tab==="comida"?"זה במקרר בבית.":tab==="casa"?"במחסן. בבית לוחצים על decorar כדי לשים אותו.":"אפשר ללבוש מהארון בבית.")); draw(root); });
+      saveG(); renderHud(); say("¡Gracias! Acá tenés "+L.noun(id)+"."); if(back&&id===back.food) $("sh-body").scrollTop=0; toast("נקנה! "+(tab==="comida"?"זה במקרר בבית.":tab==="casa"?"במחסן. בבית לוחצים על decorar כדי לשים אותו.":"אפשר ללבוש מהארון בבית.")); draw(root); });
   };
-  openSheet("השוק של מיצ'י", "", draw);
+  openSheet("השוק של מיצ'י", "", draw, back?()=>openVisit(back.n,back.atMyHome):null);
 }
 
 // ================= tea house: SRS =================
@@ -1124,9 +1131,9 @@ function renderStep(el, Q, redraw){
     const have=STAPLES.includes(s.item)||(G.fridge[s.item]||0)>0;
     const opts=shuffle(STAPLES.concat(EATS.filter(t=>G.fridge[t]>0)).filter(x=>x!==s.item)).slice(0,5).concat(have?[s.item]:[]);
     el.innerHTML=`${sb}${have?`<p class="muted">מה ${esc(who.name)} ביקש/ה?</p><div class="choices">${shuffle(opts).map(id=>`<button class="choice" data-qg="${id}">${ART.ITEMS[id]}<span class="es" lang="es">${esc(L.bare(id))}</span></button>`).join("")}</div>`
-      :`<p class="muted">אין לך את זה במקרר. אפשר לקנות בשוק (לשונית אוכל) ולחזור.</p><button class="pri" id="qmarket">ללכת לשוק</button>`}`;
+      :`<p class="muted">אין לך את זה במקרר. אפשר לקנות בשוק (לשונית אוכל) ולחזור.</p><button class="pri" id="qmarket">🛒 לשוק ולחזור אל ${esc(who.name)}</button>`}`;
     wireSay(el, s.es); if(S.settings.autoplay) say(s.es);
-    el.querySelector("#qmarket")?.addEventListener("click",()=>{ closeSheet(); enterRoom("market"); });
+    el.querySelector("#qmarket")?.addEventListener("click",()=>{ const vn=s.at; closeSheet(); openShop({n:vn,atMyHome:false,food:s.item,es:s.es,he:s.he}); });
     el.querySelectorAll("[data-qg]").forEach(b=>b.onclick=()=>{ const id=b.dataset.qg;
       if(id!==s.item){ b.classList.add("wrongx"); const m="No, eso es "+L.noun(id)+"."; say(m); toast(m+" ("+L.he(id)+")"); return; }
       if(EATS.includes(id)) G.fridge[id]--; b.classList.add("right"); meet(wordFor(L.noun(id))?.id||""); questAdvance(Q); setTimeout(redraw,900); });
