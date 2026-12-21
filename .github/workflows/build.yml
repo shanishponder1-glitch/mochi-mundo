@@ -19,23 +19,18 @@ jobs:
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - run: npm ci
-      - run: npm run sync
-      - name: Browser checks
-        run: npm test
       - name: Signing key
         id: key
         env:
           SIGNING: ${{ secrets.SIGNING }}
         run: |
           if [ -z "$SIGNING" ]; then echo "No SIGNING secret yet: building a test version only"; echo "signed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
-          SIGNING=$(printf %s "$SIGNING" | tr -d '[:space:]')
-          PW="${SIGNING%%:*}"; echo "::add-mask::$PW"
-          printf %s "${SIGNING#*:}" | base64 -d > "$RUNNER_TEMP/mochi.p12"
-          keytool -list -keystore "$RUNNER_TEMP/mochi.p12" -storepass "$PW" -alias mochi > /dev/null
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/mochi.p12" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          bash tools/signing-key.sh
           echo "signed=yes" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run sync
+      - name: Browser checks
+        run: npm test
       - name: Build
         run: |
           chmod +x android/gradlew; cd android
