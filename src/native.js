@@ -236,8 +236,8 @@ const reschedule = () => (chain = chain.then(async () => {
     id: 100 + i, title: n.es, body: n.he, channelId: "pet", isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
 }).catch(e => console.warn("reminders", e)));
 async function askReminders() {
-  setCfg({ asked: true }); const p = await LocalNotifications.requestPermissions();
-  if (p.display !== "granted") toast("התזכורות כבויות. אפשר להפעיל אותן בהגדרות הטלפון"); return reschedule();
+  const p = await LocalNotifications.requestPermissions(); setCfg({ asked: p.display === "granted" || p.display === "denied" });
+  if (p.display === "denied") toast("התזכורות כבויות. אפשר להפעיל אותן בהגדרות הטלפון"); return reschedule();
 }
 
 // ---------- settings block ----------
