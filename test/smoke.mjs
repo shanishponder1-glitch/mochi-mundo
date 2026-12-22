@@ -47,7 +47,9 @@ await p.click("#gsend"); await sleep(300); assert(await p.$("#gnext")); await sh
 await p.click("#gnext"); await sleep(100); await p.evaluate(() => { __mic = "silent"; }); await p.click("#gmic"); await sleep(250); assert(!(await p.$eval("#gmic", e => e.dataset.on)), "mic released after silence");
 // settings, AI key
 await p.evaluate(() => { __mm.closeSheet(); __mm.openSettings(); }); await sleep(200); await p.$eval("#s-native", e => e.scrollIntoView()); await shot("5-settings");
-await p.type("#n-key", "KEY"); await p.click("#n-keysave"); await sleep(400); assert.equal(await p.evaluate(() => localStorage["mm-ai-key"]), "KEY");
+aiStatus = 401; await p.type("#n-key", "AQ.bad"); await p.click("#n-keysave"); await sleep(400);
+assert.match(await p.$eval("#n-keymsg", e => e.textContent), /Google דחתה.*401/); assert(!(await p.evaluate(() => localStorage["mm-ai-key"])), "bad key not saved");
+aiStatus = 200; await p.$eval("#n-key", e => { e.value = "\u200f KEY\u200e "; }); await p.click("#n-keysave"); await sleep(400); assert.equal(await p.evaluate(() => localStorage["mm-ai-key"]), "KEY");
 await p.evaluate(() => { __mm.closeSheet(); __mm.openChat(); }); await sleep(150); await p.click("#begin"); await sleep(400); assert.match(await p.$eval("#log", e => e.textContent), /Cómo andás/); await shot("6-ai-chat");
 // key must never leave in a backup
 const text = await p.evaluate(() => { __mm.G().coins = 777; __mm.G().garden = { plots: [{ c: "tomate", t0: Date.now(), lw: Date.now() }, {}, {}, {}, {}] }; __mm.G().house.rooms.push("jardin"); return __mm.exportText(); }); assert(!text.includes("KEY")); assert.equal(JSON.parse(text).app, "mochi-mundo");

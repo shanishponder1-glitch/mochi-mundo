@@ -98,8 +98,12 @@ async function gemini(prompt, key) {
       const s = t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1);
       try { return JSON.parse(s); } catch (e) { last = { code: "bad_answer" }; continue; }
     }
-    if (r.status === 400 || r.status === 401 || r.status === 403) throw { code: "bad_key" };
-    last = { code: r.status === 429 ? "rate_limited" : "failed" };
+    const err = (await r.json().catch(() => ({})))?.error || {};
+    const reason = (err.details || []).map(d => d.reason).find(Boolean) || err.status || "";
+    const detail = `${r.status} ${reason}: ${String(err.message || "").replaceAll(key, "***").slice(0, 200)}`;
+    if (r.status === 401 || reason === "API_KEY_INVALID") throw { code: "bad_key", detail };
+    if (r.status === 400 || r.status === 403) { last = { code: "refused", detail }; continue; }
+    last = { code: r.status === 429 ? "rate_limited" : "failed", detail };
   }
   throw last;
 }
@@ -257,6 +261,7 @@ function settings(box) {
     <h3>שיחה חופשית עם הדמויות</h3>
     <p class="muted">בלי מפתח השיחות הן שאלות מוכנות עם תשובה לדוגמה. לשיחה חופשית עם תיקונים אפשר ליצור <a href="https://aistudio.google.com/apikey" target="_blank">מפתח חינמי של Google</a> (בלי כרטיס אשראי) ולהדביק כאן. במסלול החינמי יש מכסה יומית, ו-Google רשאית להשתמש בטקסט של השיחות כדי לשפר את המוצרים שלה.</p>
     <div class="row"><input id="n-key" type="password" autocomplete="off" dir="ltr" placeholder="${localStorage.getItem(AIKEY) ? "מפתח שמור ✓" : "המפתח"}" style="flex:1"><button id="n-keysave">לשמור</button>${localStorage.getItem(AIKEY) ? `<button id="n-keydel" class="ghost">להסיר</button>` : ""}</div>
+    <p class="muted" id="n-keymsg" role="status"></p>
     <h3>קול ועדכונים</h3>
     <div class="row"><button id="n-tts">להתקין קול בספרדית</button><button id="n-upd">לבדוק אם יש חדש</button></div>
     ${c.update ? `<p><a href="${esc(c.update.url)}" target="_blank">להוריד את הגרסה החדשה (${esc(c.update.tag)})</a>. מתקינים מעל הקיימת וההתקדמות נשארת.</p>` : ""}
@@ -274,8 +279,19 @@ function settings(box) {
   };
   q("n-file").onchange = async e => { const f = e.target.files[0]; if (f) take(await f.text()); };
   q("n-read").onclick = () => take(q("n-text").value);
-  q("n-keysave").onclick = async () => { const k = q("n-key").value.trim(); if (!k) return; q("n-keysave").disabled = true;
-    try { await gemini('Respondé SOLO JSON: {"ok":true}', k); } catch (e) { if (e.code !== "rate_limited") { toast(e.code === "bad_key" ? "המפתח לא התקבל. בדקי שהעתקת את כולו" : "לא הצלחתי לבדוק את המפתח, נסי שוב"); q("n-keysave").disabled = false; return; } }
+  q("n-keysave").onclick = async () => {
+    // Pasting on a phone can add invisible direction marks, spaces or quotes. Keys are letters, digits, . _ -
+    const k = q("n-key").value.replace(/[^A-Za-z0-9._-]/g, ""); if (!k) return;
+    q("n-keysave").disabled = true; q("n-keymsg").textContent = "בודק את המפתח…";
+    try { await gemini('Respondé SOLO JSON: {"ok":true}', k); }
+    catch (e) {
+      if (e.code !== "rate_limited") {
+        const why = e.code === "bad_key" ? "Google דחתה את המפתח. העתיקי אותו שוב בכפתור ההעתקה ב-AI Studio, ואם זה חוזר, צרי מפתח חדש."
+          : e.code === "network" ? "לא הצלחתי להגיע ל-Google. בדקי את החיבור ונסי שוב." : "Google לא אישרה את הבקשה. נסי שוב, או צלמי מסך ושלחי לי.";
+        q("n-keymsg").innerHTML = `${why}${e.detail ? `<br><bdi dir="ltr">${esc(e.detail)}</bdi>` : ""}`;
+        q("n-keysave").disabled = false; return;
+      }
+    }
     localStorage.setItem(AIKEY, k); mm().initCaps(); toast("השיחות החופשיות פועלות"); settings(box); };
   q("n-keydel")?.addEventListener("click", () => { localStorage.removeItem(AIKEY); mm().initCaps(); settings(box); });
   q("n-tts").onclick = () => TextToSpeech.openInstall().catch(() => toast("אפשר להתקין דרך הגדרות הטלפון: המרת טקסט לדיבור"));
