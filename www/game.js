@@ -8,6 +8,7 @@ const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const SPK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const MIC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+const ltr = s => "\u2066"+s+"\u2069", rtl = s => "\u2067"+s+"\u2069"; // keep ¡! and ?¿ in place inside mixed text
 function toast(t){ const el=$("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toast.h); toast.h=setTimeout(()=>el.classList.remove("on"),2400); }
 function dayStart(ts){ const d=new Date(ts - CUTOFF_H*HOUR); d.setHours(0,0,0,0); return d.getTime() + CUTOFF_H*HOUR; }
 function dayAt(ts,n){ const d=new Date(dayStart(ts)); d.setDate(d.getDate()+n); return d.getTime(); }
@@ -22,6 +23,7 @@ function similarity(a,b){ const A=norm(a).split(" "), B=norm(b).split(" ");
 const GKEY="mochi-mundo-v1";
 let G = {coins:30, lang:"es", pets:{}, fridge:{}, own:[], placed:[], wear:{}, daily:{}, met:{}, last:Date.now(), u:0};
 try{ const raw=localStorage.getItem(GKEY); if(raw) G={...G,...JSON.parse(raw)}; }catch(e){}
+const bootU=G.u||0; let cloudRead=false;
 let L = LANGS[G.lang] || LANGS.es;
 const SKEY = () => G.lang==="es" ? "che-hablemos-v1" : "che-hablemos-v1-"+G.lang;
 let S;
@@ -30,7 +32,7 @@ function loadS(){ S={cards:{}, custom:{}, days:{}, settings:{newPerDay:10, autop
 loadS();
 function saveS(){ try{ localStorage.setItem(SKEY(), JSON.stringify(S)); }catch(e){} }
 let gTimer=null;
-function saveG(){ G.u=Date.now(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){} clearTimeout(gTimer); gTimer=setTimeout(()=>cloudWrite("lists/meta/game",G),1500); }
+function saveG(){ G.u=Date.now(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){} clearTimeout(gTimer); gTimer=setTimeout(()=>{ if(cloudRead) cloudWrite("lists/meta/game",G); },1500); }
 const pet = () => G.pets[G.lang];
 const today = () => { const k=dayKey(Date.now()); return S.days[k]||(S.days[k]={n:0,nw:0,ok:0}); };
 const gday = () => { const k=dayKey(Date.now()); if(G.daily.k!==k) G.daily={k, chat:0, stories:[], srsBonus:false, fish:0, ramen:0}; return G.daily; };
@@ -62,14 +64,15 @@ async function initCloud(){
     for(const s of ds.docs){ const v=s.data(); if(!v||!v.k) continue; const m=S.days[v.k]||{}; S.days[v.k]={n:Math.max(m.n||0,v.n||0),nw:Math.max(m.nw||0,v.nw||0),ok:Math.max(m.ok||0,v.ok||0)}; }
     for(const s of cu.docs){ const v=s.data(); if(v&&v.id&&!S.custom[v.id]) S.custom[v.id]={...v}; }
     if(st.exists){ const v={...st.data()}; delete v.u; S.settings={...S.settings,...v}; }
-    if(gm.exists){ const v=gm.data(); if((v.u||0)>(G.u||0)){ G={...G,...JSON.parse(JSON.stringify(v))}; } }
+    if(gm.exists){ const v=gm.data(); if((v.u||0)>bootU){ G={...G,...JSON.parse(JSON.stringify(v))}; } }
+    const creatorOpen=creating; cloudRead=!(gm.metadata&&gm.metadata.fromCache&&!gm.exists);
     if(!fromCache){
       const ck=new Set(cs.docs.map(s=>s.data()&&s.data().k)); for(const k in S.cards) if(!ck.has(k)) cloudWrite(cardPath(k),{...S.cards[k],k});
       const uk=new Set(cu.docs.map(s=>s.data()&&s.data().id)); for(const k in S.custom) if(!uk.has(k)) putCustom(k);
       if(!gm.exists) cloudWrite("lists/meta/game",G);
     }
     saveS(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){}
-    phoneDaily(); questsTick(); renderHud(); if(!pet()) openCreator(true); else { decay(); enterRoom(room, true); }
+    phoneDaily(); questsTick(); renderHud(); if(!pet()) openCreator(true); else { if(creatorOpen) closeSheet(); decay(); enterRoom(room, true); if(creatorOpen) greetDay(); else if(!$("sheet").classList.contains("on")) levelCheck(); }
   }catch(e){ console.warn("cloud",e); }
 }
 
@@ -90,9 +93,10 @@ function useClaudeVoice(){ const pick=S.settings.voice||"auto"; if(pick==="claud
 const VP={pet:{v:"airy",p:1.6,r:1.05},mochiAbuela:{v:"rounded",p:.85,r:.9},chef:{v:"glassy",p:.8,r:1},tanuki:{v:"rounded",p:.6,r:.85},kitsune:{v:"airy",p:1.25,r:1.1},neko:{v:"glassy",p:1.4,r:1},rana:{v:"buttery",p:.95,r:1.15},usagi:{v:"airy",p:1.45,r:.95},panda:{v:"buttery",p:.7,r:.9},maki:{v:"glassy",p:.95,r:1.1},nigiri:{v:"rounded",p:1.15,r:.95},ramon:{v:"buttery",p:.65,r:.95},loc:{v:"glassy",p:1,r:1.05}};
 let speakerCtx=null, WHO_CACHE=null;
 function whoOf(svg){ if(!svg) return null; try{ if(pet()&&svg===petMini()) return "pet"; }catch(e){}
-  if(!WHO_CACHE){ WHO_CACHE={}; for(const k in ART.NPCS) WHO_CACHE[ART.NPCS[k].draw()]=k; WHO_CACHE[EXTRA_IC.radio]="loc"; }
+  if(!WHO_CACHE){ WHO_CACHE={}; for(const i of (L.islanders||[])) WHO_CACHE[i.svg]="i:"+i.n; for(const k in ART.NPCS) WHO_CACHE[ART.NPCS[k].draw()]=k; WHO_CACHE[EXTRA_IC.radio]="loc"; }
   return WHO_CACHE[svg]||null; }
-async function say(text, opts={}){
+async function say(text, opts={}){ SND.duck++; try{ return await sayRaw(text,opts); } finally{ SND.duck--; } }
+async function sayRaw(text, opts={}){
   const who = opts.who!==undefined ? opts.who : speakerCtx; const vp=VP[who]||{};
   const rate = (opts.rate || S.settings.rate || 1)*(vp.r||1); langOk = langOk || L.tts;
   if(useClaudeVoice()){
@@ -115,7 +119,7 @@ const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition || nu
 let srBlocked=false;
 const canListen = () => !!dict || (!!SRClass && !srBlocked);
 const KB_TIP="כאן אי אפשר להקליט מתוך האפליקציה. אפשר לדבר בכל זאת: לחצי על תיבת הכתיבה, ואז על המיקרופון במקלדת (Gboard), אחרי שמוסיפים לה ספרדית.";
-function stopListen(){ try{ dict&&dict.stop(); }catch(e){} try{ srec&&srec.stop(); }catch(e){} }
+function stopListen(){ setTimeout(()=>{ SND.mic=false; },400); try{ dict&&dict.stop(); }catch(e){} try{ srec&&srec.stop(); }catch(e){} }
 function listenBrowser(onFinal,onPartial,onState){
   if(!SRClass){ toast("הדפדפן הזה לא מאפשר הקלטה. נסי בכרום או בטלפון, או כתבי."); onState?.("idle"); return false; }
   try{ const r=new SRClass(); srec=r; r.lang=L.tts||"es-AR"; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
@@ -125,7 +129,8 @@ function listenBrowser(onFinal,onPartial,onState){
     r.start(); onState?.("listening"); return true;
   }catch(e){ toast("ההקלטה לא עבדה, נסי שוב או כתבי"); onState?.("idle"); return false; }
 }
-function listen(onFinal,onPartial,onState){
+function listen(onFinal,onPartial,onState0){
+  SND.mic=true; if(SND.ctx) mixTick(); const onState=(st,r)=>{ if(st==="idle") SND.mic=false; onState0?.(st,r); };
   if(!dict) return listenBrowser(onFinal,onPartial,onState);
   dictTarget={onFinal,onPartial,onState};
   if(!listen.wired){ listen.wired=true;
@@ -136,7 +141,7 @@ function listen(onFinal,onPartial,onState){
 
 // ================= coins =================
 function earn(n, el){
-  if(!n) return; G.coins+=n; saveG(); renderHud();
+  if(!n) return; G.coins+=n; saveG(); renderHud(); sfx("coin");
   const r=(el&&el.getBoundingClientRect&&el.getBoundingClientRect())||{left:innerWidth/2,top:innerHeight/2,width:0};
   const p=document.createElement("div"); p.className="coinpop"; p.textContent="+"+n; p.style.left=(r.left+r.width/2-10)+"px"; p.style.top=(r.top-10)+"px";
   document.body.appendChild(p); setTimeout(()=>p.remove(),1000);
@@ -197,7 +202,7 @@ function bump(k,v){ const n=pet().needs; n[k]=clamp(n[k]+v,0,100); n.t=Date.now(
 
 // ================= HUD =================
 function renderHud(){
-  $("coins").textContent=G.coins; renderPhoneBadge();
+  $("coins").textContent=G.coins; renderPhoneBadge(); renderLvBar();
   const p=pet(); $("needs").innerHTML = p&&p.needs ? NEEDS.map(([k,he,c])=>`<div class="need" title="${he}"><span>${he}</span><div class="m"><i style="width:${Math.round(p.needs[k])}%;background:${p.needs[k]<25?"var(--bad)":c}"></i></div></div>`).join("") : "";
 }
 
@@ -213,7 +218,11 @@ const ROOMS = {
     {id:"temple",x:72,y:74,ic:"temple",t:R("El templo","המקדש: שיחה"),go:"temple"},
     {id:"market",x:50,y:90,ic:"market",t:R("El mercado","השוק"),go:"market"},
     {id:"barrio",x:50,y:44,ic:"barrio",t:R("El barrio","השכונה: לבקר חברים"),go:"barrio"},
-    {id:"club",x:50,y:66,ic:"mate",t:R("El club del mate","מועדון המאטה: האזנה"),go:"club"}]},
+    {id:"club",x:50,y:66,ic:"mate",t:R("El club del mate","מועדון המאטה: האזנה"),go:"club"},
+    {id:"plaza",x:47,y:16,ic:"plaza",t:R("La plaza","הכיכר: משחק זיכרון"),go:"plaza"},
+    {id:"playa",x:87,y:91,ic:"playa",t:R("La playa","החוף: ציד אוצרות"),go:"playa"}]},
+  plaza:{scene:"plaza", title:R("La plaza","הכיכר"), floor:[64,95], start:[30,92], npc:{id:"coco",x:66,y:74,act:()=>openMemo()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  playa:{scene:"playa", title:R("La playa","החוף"), floor:[62,95], start:[40,92], npc:{id:"quique",x:62,y:74,act:()=>openTesoro()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
   club:{scene:"home", look:["#fff3e0","#ffe6c4","#a87452","#8e5f40"], title:R("El club del mate","מועדון המאטה"), floor:[66,92], start:[30,88], npc:{id:"panda",x:62,y:78,act:()=>openListen("ronda")}, decor2:[["alfombra",50,88],["sillon",82,70],["guitarra",14,64],["tocadiscos",84,48]], spots:[{id:"radio",x:22,y:40,ic:"radio",t:R("Radio Che","רדיו: האזנה"),act:()=>openListen("radio")},{id:"ronda",x:62,y:52,ic:"mate",t:R("la ronda","סבב מאטה"),act:()=>openListen("ronda")},{id:"door",x:10,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   barrio:{scene:"barrio", title:R("El barrio","השכונה"), floor:[70,82], start:[50,76], spots:[{id:"door",x:50,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   home:{scene:"home", title:R("Mi casa","הבית שלי"), floor:[66,90], start:[36,82], spots:[
@@ -237,7 +246,9 @@ const NPC_LINES = {
   tanuki:[["Sentate, que te cuento una historia.","שבי, אני אספר לך סיפור."],["¿Te gustan los cuentos? Tengo un montón.","את אוהבת סיפורים? יש לי המון."]],
   kitsune:[["¡Hola! ¿Charlamos un rato?","היי! נדבר קצת?"],["Contame, ¿qué hiciste hoy?","ספרי לי, מה עשית היום?"]],
   panda:[["¡Hola! ¿Tomamos unos mates?","היי! נשתה קצת מאטה?"],["Sentate, que la ronda recién empieza.","שבי, הסבב רק מתחיל."]],
-  neko:[["¡Buenas! ¿Qué vas a llevar?","שלום! מה תיקחי?"],["Hoy tenemos cosas re lindas.","היום יש לנו דברים ממש יפים."]]
+  neko:[["¡Buenas! ¿Qué vas a llevar?","שלום! מה תיקחי?"],["Hoy tenemos cosas re lindas.","היום יש לנו דברים ממש יפים."]],
+  coco:[["¿Jugamos al Memotest?","נשחק במשחק הזיכרון?"],["Tranqui, sentate un rato en la plaza.","בנחת, שבי קצת בכיכר."]],
+  quique:[["¡Hay tesoros en la arena!","יש אוצרות בחול!"],["¿Tenés una pala? Vamos a cavar.","יש לך את? בואי נחפור."]]
 };
 const EXTRA_IC = {
   bath:`<svg viewBox="0 0 60 60"><path d="M6 30 h48 v8 q0 14 -14 14 h-20 q-14 0 -14 -14z" fill="#fff" stroke="#bfe4fb" stroke-width="3"/><circle cx="20" cy="24" r="6" fill="#e6f6ff"/><circle cx="30" cy="20" r="8" fill="#e6f6ff"/><circle cx="40" cy="25" r="6" fill="#e6f6ff"/><path d="M48 30 V10 h-8" stroke="#aaa" stroke-width="3" fill="none"/></svg>`,
@@ -271,7 +282,7 @@ const PEOPLE_DECOR={maki:[["tele",70,48],["sillon",30,70],["alfombra",50,84]],ni
 let room="map", petPos=[50,62], busy=false, editMode=false;
 function enterRoom(id, instant){
   migrateHouse(); if(editMode) stopEdit(true); $("pet").querySelector(".bubble")?.remove(); clearTimeout(petBubble.h);
-  let R0=getRoom(id); if(!R0){ id="map"; R0=ROOMS.map; }
+  let R0=getRoom(id); if(!R0||areaLv(id)>playerLv()){ id="map"; R0=ROOMS.map; }
   room=id;
   $("view-dict").classList.remove("on");
   const navKey = id==="map"||id==="home" ? id : homeKey(id) ? "home" : "";
@@ -286,7 +297,11 @@ function enterRoom(id, instant){
   let spots=R0.spots.slice();
   if(id==="home"){ spots=spots.concat([{id:"rooms",x:14,y:30,ic:"rooms",t:R("las habitaciones","חדרים בבית"),act:()=>openRooms()},{id:"deco",x:86,y:30,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()},{id:"cmd",x:50,y:40,ic:"cmd",t:R("¡Dale!","לתת לו הוראות"),act:()=>openCmd()}]); }
   if(id==="barrio"){ spots=Object.keys(L.people).map((n,i)=>({id:"h"+n,x:[20,50,80,20,50,80][i],y:[34,30,34,62,58,62][i],ic:L.people[n].house,t:R((questAt(n)?"⭐ ":"")+ART.NPCS[n].name.replace(" la kitsune",""),(G.friends[n]?"♥".repeat(Math.min(5,Math.floor((G.friends[n].pts||0)/4))):"")||"לבקר"),go:"visit-"+n})).concat(R0.spots); }
-  for(const s of spots){ const ic=ART.MAPICON[s.ic]||ART.ITEMS[s.ic]||EXTRA_IC[s.ic]||"";
+  const ev=eventToday(); if(ev&&ev.room===id) spots.push({id:"event",x:ev.x,y:ev.y,em:ev.s,t:R(gday().ev?"¡Otra vez!":"¡La fiesta!",gday().ev?"לשחק שוב":"האירוע של היום"),act:()=>openEvent()});
+  for(let s of spots){ if(s.em){ html+=`<button class="spot evs" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic em">${s.em}</div><span class="lbl alert" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; continue; }
+    const need=id==="map"?areaLv(s.go):0; if(need>playerLv()){ html+=`<button class="spot locked" data-lock="${need}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ART.MAPICON[s.ic]}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>🔒 ברמה ${need}</small></span></button>`; continue; }
+    if(id==="map"&&ev&&s.go===ev.room) s={...s,t:R(s.t.es,"🎉 "+ev.he)};
+    const ic=ART.MAPICON[s.ic]||ART.ITEMS[s.ic]||EXTRA_IC[s.ic]||"";
     html+=`<button class="spot" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ic}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; }
   let npc=R0.npc;
   if(id==="home"&&!npc){ const v=friendVisitor(); if(v) npc={id:v,x:72,y:80,act:()=>openVisit(v,true),visiting:true}; }
@@ -295,10 +310,11 @@ function enterRoom(id, instant){
   sp.innerHTML=html;
   sp.querySelectorAll("[data-plot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const i=+b.dataset.plot; walkTo(PLOTS[i][0],PLOTS[i][1]+8); openPlot(i); });
   sp.querySelectorAll(".furn[data-fu]").forEach(el=>{ const f=G.furn.find(x=>x.u===el.dataset.fu); if(f&&FURN_ACT[f.id]) el.classList.add("act"); el.addEventListener("click",e=>{ if(editMode) return; e.stopPropagation(); if(f) furnAct(f); }); });
+  sp.querySelectorAll("[data-lock]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); toast(`המקום הזה נפתח ברמה ${b.dataset.lock}. עוד ${Math.max(1,lvNeed(+b.dataset.lock)-lvWords().stable)} מילים שנשארות איתך`); });
   sp.querySelectorAll("[data-spot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const s=spots.find(x=>x.id===b.dataset.spot);
     walkTo(s.x, clamp(s.y+6,R0.floor[0],R0.floor[1])); if(s.go) setTimeout(()=>enterRoom(s.go),250); else s.act&&s.act(); });
   const nb=sp.querySelector("[data-npc]"); if(nb) nb.onclick=e=>{ e.stopPropagation(); if(editMode) return; walkTo(npc.x-14, clamp(npc.y+4,R0.floor[0],R0.floor[1])); npc.act(); };
-  petPos=R0.start.slice(); placePet(true); drawPet();
+  petPos=R0.start.slice(); placePet(true); drawPet(); $("emenu").hidden=true; dressEvent(); spawnLife();
   if(npc){ const lines=npc.visiting?[[rnd(L.quest.visit),""]]:id.startsWith("visit-")?[[rnd(L.quest.hi),""]]:NPC_LINES[npc.id]; if(lines) setTimeout(()=>npcSay(nb, rnd(lines)), instant?200:450); }
   if(id==="home"&&!npc) setTimeout(()=>{ if(room==="home") petGreet(); },600);
   saveHot();
@@ -306,7 +322,7 @@ function enterRoom(id, instant){
 function furnEl(f){ return `<div class="spot furn" data-fu="${esc(f.u)}" style="left:${f.x}%;top:${f.y}%"><div class="ic">${ART.ITEMS[f.id]||""}</div></div>`; }
 // ---- edit (decorate) mode ----
 function startEdit(){
-  const hk=homeKey(room); if(!hk) return; editMode=true; renderEditBar();
+  const hk=homeKey(room); if(!hk) return; lifeTok++; actors.forEach(a=>a.el.remove()); actors=[]; editMode=true; renderEditBar();
   $("spots").querySelectorAll(".spot:not(.furn)").forEach(b=>b.style.opacity=".35");
   $("pet").style.opacity=".35"; wireDrag();
 }
@@ -383,19 +399,20 @@ function openVisit(n, atMyHome){
   };
   openSheet(atMyHome?N.name+" באה לבקר":"הבית של "+P.he, "", draw);
 }
-function npcSay(el, [es,he]){
+function fitBubble(b){ const r=b.getBoundingClientRect(), s=$("stage").getBoundingClientRect(); const dx=r.left<s.left+4?s.left+4-r.left:r.right>s.right-4?s.right-4-r.right:0; if(dx) b.style.setProperty("--dx",dx+"px"); }
+function npcSay(el, [es,he], ms){
   if(!el) return; el.querySelector(".bubble")?.remove();
   const b=document.createElement("span"); b.className="bubble"; b.setAttribute("role","button");
   b.innerHTML=`<span class="es" lang="es">${esc(es)}</span><span class="he">${esc(he)}</span>`;
   b.onclick=e=>{ e.stopPropagation(); b.classList.toggle("open"); say(es,{who:el.dataset.who||null}); };
-  el.appendChild(b); setTimeout(()=>b.remove(),7000);
+  el.appendChild(b); fitBubble(b); setTimeout(()=>b.remove(),ms||7000);
 }
 function petBubble(es,he,ms){
   const el=$("pet"); el.querySelector(".bubble")?.remove(); if(!es) return;
   const b=document.createElement("span"); b.className="bubble";
   b.innerHTML=`<span class="es" lang="es">${esc(es)}</span><span class="he">${esc(he||"")}</span>`;
   b.onclick=e=>{ e.stopPropagation(); b.classList.toggle("open"); say(es,{who:"pet"}); };
-  el.appendChild(b); clearTimeout(petBubble.h); petBubble.h=setTimeout(()=>b.remove(),ms||6000);
+  el.appendChild(b); fitBubble(b); clearTimeout(petBubble.h); petBubble.h=setTimeout(()=>b.remove(),ms||6000);
 }
 function petGreet(){
   const p=pet(); if(!p) return; const n=p.needs; const away=Date.now()-(G.last||Date.now());
@@ -415,6 +432,7 @@ function walkTo(x,y,then){
 }
 $("stage").addEventListener("click", e=>{
   if(editMode||e.target.closest("button,.bubble,.furn")||$("view-dict").classList.contains("on")) return;
+  $("emenu").hidden=true; lastPet=Date.now(); const pr=$("pet").querySelector(".flip").getBoundingClientRect(); if(pet()&&e.clientX>pr.left&&e.clientX<pr.right&&e.clientY>pr.top&&e.clientY<pr.bottom){ touchPet(); return; }
   const r=$("stage").getBoundingClientRect(); walkTo((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
 });
 
@@ -519,7 +537,7 @@ function careSleep(lv){
 }
 
 // ================= closet & decor =================
-const WEAR={hat:["monio","flor","gorro","sombrero","hachimaki","corona","orejas"], neck:["bufanda","mono","collar"], face:["anteojos","lentes"]};
+const WEAR={hat:["monio","flor","gorro","sombrero","hachimaki","corona","orejas","boina","galera"], neck:["bufanda","mono","collar","capa"], face:["anteojos","lentes"]};
 const PRICES={telescopio:300,dosel:350,karaoke:450,piano:500,onsen:700,monio:20,flor:15,gorro:30,sombrero:35,hachimaki:25,corona:80,orejas:40,bufanda:30,mono:20,collar:35,anteojos:30,lentes:40,
   lampara:40,alfombra:35,planta:25,mesa:45,cuadro:50,linterna:40,bonsai:60,almohadon:20,pecera:70,tele:90,sillon:60,estante:55,reloj:30,florero:25,kotatsu:80,banco:45,cerezo:90,farol:70,
   sofa:90,guitarra:45,tocadiscos:70,lamparapie:40,biombo:65,futon:70,ropero:80,mesita:35,espejo:40,heladera:85,hornalla:90,pava:20,mate:30,banadera:95,toalla:15,hamaca:75,parrilla:100,maceta:25,fuente:120,peluche:25,
@@ -543,7 +561,7 @@ function openCloset(){
 // ================= shop =================
 function openShop(back){
   let tab="comida", sub="living";
-  const cats={comida:["אוכל",TREATS],ropa:["בגדים",[].concat(WEAR.hat,WEAR.neck,WEAR.face)],casa:["לבית",FURN]};
+  const cats={comida:["אוכל",TREATS],ropa:["בגדים",[].concat(WEAR.hat,WEAR.neck,WEAR.face).filter(x=>PRICES[x])],casa:["לבית",FURN]};
   const draw=root=>{
     const ids = tab==="casa" ? FURN_BY_ROOM[sub] : cats[tab][1];
     const bn=back?(()=>{ const N=ART.NPCS[back.n]; if(!back.food) return `<div class="task"><button class="pri" id="sback">↩ חזרה אל ${esc(N.name)}</button></div>`;
@@ -566,7 +584,7 @@ function openShop(back){
 }
 
 // ================= tea house: SRS =================
-let sess=null;
+let sess=null, autoT=null;
 function openReview(){
   const c=counts(); const total=c.due+c.learning+c.newToday;
   const now=Date.now(); const fc=[]; for(let d=0;d<7;d++){ const from=d===0?0:dayAt(now,d), to=dayAt(now,d+1); let n=0; for(const k in S.cards){ const x=S.cards[k]; if(x.ivl&&x.due>=from&&x.due<to) n++; } fc.push(n); }
@@ -576,19 +594,20 @@ function openReview(){
     <p class="muted">כל כרטיס = מטבע, וזכירה טובה = עוד מטבע. סיום כל החזרות של היום = בונוס 10. מילים שפגשת באי נכנסות ראשונות.</p>
     <h3>החזרות בשבוע הקרוב</h3><div class="bars">${fc.map((n,d)=>`<div class="bar"><span>${d===0?"היום":d===1?"מחר":"יום "+wd[new Date(dayAt(now,d)).getDay()]}</span><i style="width:${Math.round(100*n/max)}%"></i><b>${n}</b></div>`).join("")}</div>
     <details style="margin-top:14px"><summary class="muted">איך עובדת החזרה המרווחת</summary><p class="muted">כל מילה חוזרת אחרי דקה, 10 דקות, יום, ואז בערך 3, 8, 20 ו־50 יום. זוכרים? המרווח גדל. שוכחים? חוזרת לסבב קצר. קודם לומדים להבין, ואחרי 3 ימים נפתח גם כרטיס "להגיד בקול".</p></details>`,
-  root=>{ wireSay(root,""); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0}; nextCard(); }; });
+  root=>{ wireSay(root,""); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0,gained:0,streak:0}; nextCard(); }; });
 }
 function nextCard(){
   const now=Date.now(); let idx=sess.queue.findIndex(k=>{ const c=S.cards[k]; return !c||c.due<=now||(c.ivl&&!c.rl); });
   if(idx<0&&sess.queue.length) idx=0; sess.cur=idx<0?null:sess.queue.splice(idx,1)[0]; sess.shown=false; sess.heard=null; sess.showText=!S.settings.listenFirst;
   renderCard(); const k=sess.cur;
-  if(k&&S.settings.autoplay&&k.endsWith("|r")) setTimeout(()=>{ if(sess&&sess.cur===k){ const it=itemById(k.split("|")[0]); it&&say(it.es); } },300);
+  if(k&&S.settings.autoplay&&k.endsWith("|r")) autoT=setTimeout(()=>{ if(sess&&sess.cur===k&&!partyOpen()){ const it=itemById(k.split("|")[0]); it&&say(it.es); } },300);
 }
 function renderCard(){
   const root=$("sh-body");
   if(!sess.cur){ const d=gday(); let bonus=0; if(!d.srsBonus&&counts().due===0){ d.srsBonus=true; bonus=10; saveG(); }
-    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),"¡Bárbaro! Terminaste por hoy.","מעולה! סיימת להיום.",false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות.":""}</p><button class="pri big" id="back">חזרה לאי</button>`;
-    wireSay(root,"¡Bárbaro! Terminaste por hoy."); if(bonus) earn(bonus,root.querySelector("#back")); bump("f",15);
+    let gift=0; if(sess.small&&!d.small){ d.small=1; gift=5; saveG(); } const left=buildQueue().length, small=sess.small&&left>0, end=small?["¡Muy bien! Un paso más.","יופי! עוד צעד קדימה."]:["¡Bárbaro! Terminaste por hoy.","מעולה! סיימת להיום."], p=lvProgress();
+    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),end[0],end[1],false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות. ":""}${gift?"קיבלת 5 מטבעות על ההתחלה. ":""}${sess.gained?`<b>⭐ ${sess.gained===1?"מילה אחת נשארה":sess.gained+" מילים נשארו"} איתך לטווח ארוך!</b>`:""}</p>${lvBarHTML(p)}<p class="muted" style="margin-top:4px">עוד ${p.left} מילים לרמה ${p.lv+1}</p>${small?`<button class="pri big" id="more5">עוד 5 (נשארו ${left})</button>`:""}<button class="${small?"":"pri "}big" id="back">חזרה לאי</button>`;
+    wireSay(root,end[0]); if(bonus+gift) earn(bonus+gift,root.querySelector("#back")); bump("f",15); confetti(sess.small?30:60); root.querySelector("#more5")?.addEventListener("click",startSmall);
     root.querySelector("#back").onclick=closeSheet; return; }
   const [id,dir]=sess.cur.split("|"); const it=itemById(id); const c=S.cards[sess.cur]; const now=Date.now();
   const prog=Math.round(100*sess.done/Math.max(1,sess.done+sess.queue.length+1)); const pv=g=>fmtGap(sched(c||{},g,now).due-now);
@@ -596,7 +615,7 @@ function renderCard(){
   const showEs = sess.showText||sess.shown||!canSpeak();
   const met = G.met[G.lang]?.[id] ? " · פגשת באי" : "";
   let body = dir==="r"
-    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · רמה "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג טקסט</button>`:""}${sess.shown?`<div class="he">${esc(it.he)}</div>${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
+    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · קושי "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג טקסט</button>`:""}${sess.shown?`<div class="he">${esc(it.he)}</div>${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
     : `<div class="kind">${c?"חזרה":"עכשיו בכיוון השני"} · להגיד בקול · ${esc(it.t||"")}</div><div class="he">${esc(it.he)}</div>${!sess.shown?`<p class="muted">תגידי בקול בספרדית ארגנטינאית, ואז תבדקי.</p>${canListen()?`<button class="icon" id="mic">${MIC} להגיד ולבדוק</button>`:""}`:""}${sess.heard!=null?`<div class="heard ${similarity(sess.heard,it.es)>=.75?"ok":"no"}">שמעתי: <span lang="es">${esc(sess.heard||"…")}</span></div>`:""}${sess.shown?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>${spk}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`;
   root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>`:`<button class="pri big" id="show">${dir==="r"?"לבדוק":"להציג תשובה"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
   root.querySelector("#play")?.addEventListener("click",()=>say(it.es)); root.querySelector("#slow")?.addEventListener("click",()=>say(it.es,{rate:.75}));
@@ -607,9 +626,10 @@ function renderCard(){
     listen(t=>{ sess.heard=((sess.heard||"")+" "+t).trim(); stopListen(); sess.shown=true; renderCard(); }, t=>{ mic.textContent="…"+t; }, st=>{ if(st==="idle"&&!sess.shown) renderCard(); }); };
 }
 function grade(g,el){
-  const k=sess.cur, now=Date.now(), isNew=!S.cards[k]; const c=sched(S.cards[k]||{},g,now); S.cards[k]=c; putCard(k);
+  const k=sess.cur, now=Date.now(), isNew=!S.cards[k], was=S.cards[k]?.ivl||0; const c=sched(S.cards[k]||{},g,now); S.cards[k]=c; putCard(k);
   const t=today(); t.n=(t.n||0)+1; if(g>1) t.ok=(t.ok||0)+1; if(isNew) t.nw=(t.nw||0)+1; putDay(dayKey(now));
-  sess.done++; earn(g>=3?2:1,el); if(c.due<now+30*MIN) sess.queue.push(k); stopSpeak(); nextCard();
+  sess.done++; earn(g>=3?2:1,el); if(k.endsWith("|r")&&g>1&&was<L.levels.stable&&c.ivl>=L.levels.stable){ sess.gained++; sfx("star"); toast(`⭐ ${ltr(itemById(k.split("|")[0]).es)} נשארה איתך!`); }
+  sess.streak=g>=3?sess.streak+1:0; const sk=L.world.streak[sess.streak]; if(sk){ sfx("star"); confetti(24); toast(ltr(sk[0])+" "+sk[1]); } if(c.due<now+30*MIN) sess.queue.push(k); stopSpeak(); nextCard(); levelCheck();
 }
 
 // ================= ramen game =================
@@ -792,7 +812,7 @@ function openDict(){
   v.innerHTML=`<h2>המילון שלי <span lang="es" class="es" style="font-size:16px;color:var(--soft)">Mi diccionario</span></h2>
     <p class="muted">${opened} מתוך ${all.length} כבר בלמידה · פגשת באי ${Object.keys(G.met[G.lang]||{}).length}</p>
     <input id="dq" type="search" placeholder="חיפוש בעברית או בספרדית" value="${esc(dq)}" style="width:100%">
-    <div class="row" style="margin-top:8px"><select id="dlv"><option value="0">כל הרמות</option><option value="1" ${dlv===1?"selected":""}>רמה 1</option><option value="2" ${dlv===2?"selected":""}>רמה 2</option>${[3,4,5,6].map(n=>`<option value="${n}" ${dlv===n?"selected":""}>רמה ${n}</option>`).join("")}<option value="9" ${dlv===9?"selected":""}>ביטויים</option></select>
+    <div class="row" style="margin-top:8px"><select id="dlv"><option value="0">כל דרגות הקושי</option><option value="1" ${dlv===1?"selected":""}>קושי 1</option><option value="2" ${dlv===2?"selected":""}>קושי 2</option>${[3,4,5,6].map(n=>`<option value="${n}" ${dlv===n?"selected":""}>קושי ${n}</option>`).join("")}<option value="9" ${dlv===9?"selected":""}>ביטויים</option></select>
     <select id="dtopic"><option value="">כל הנושאים</option>${topics.map(t=>`<option ${t===dtopic?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <details><summary class="muted" style="min-height:44px;display:flex;align-items:center">להוסיף מילה או ביטוי משלך</summary>
      <label class="f">בספרדית<input id="nes" lang="es" dir="ltr"></label><label class="f">בעברית<input id="nhe"></label><button class="pri" id="nadd" style="margin-top:8px">להוסיף לחזרות</button></details>
@@ -805,7 +825,9 @@ function openDict(){
 }
 
 // ================= creator =================
+let creating=false;
 function openCreator(first){
+  creating=!!first;
   const cur=pet()||{}; const d={name:cur.name||"Maki", base:cur.base||"nigiri", top:cur.top||"salmon", color:cur.color||"rosa", eyes:cur.eyes||"brillo", cheeks:cur.cheeks||"#ffb3c1", wear:cur.wear||{}};
   const draw=root=>{
     root.innerHTML=`${first?`<p>ברוכה הבאה לאי! כאן כולם מדברים ספרדית ארגנטינאית. קודם כל, בואי ניצור את הסושימון שלך.</p>`:""}
@@ -825,7 +847,7 @@ function openCreator(first){
     root.querySelector("#pname").oninput=e=>{ d.name=e.target.value; };
     root.querySelector("#done").onclick=()=>{ d.name=(d.name||"").trim()||"Maki"; const prev=pet(); G.pets[G.lang]={...d, needs:prev?.needs||{h:70,c:70,f:70,s:80,t:Date.now()}}; G.last=Date.now(); saveG(); closeSheet(); renderHud(); enterRoom("home"); if(first) setTimeout(()=>petBubble(`¡Hola! Soy ${d.name}. ¡Tengo hambre!`,`שלום! אני ${d.name}. אני רעב/ה!`,8000),900); };
   };
-  openSheet(first?"הסושימון שלך":"לעצב את הדמות", "", draw);
+  openSheet(first?"הסושימון שלך":"לעצב את הדמות", "", draw, ()=>{ creating=false; });
 }
 
 // ================= settings =================
@@ -840,13 +862,15 @@ function openSettings(){
     <label class="f">מהירות דיבור<select id="s-rate"><option value="0.8" ${S.settings.rate==0.8?"selected":""}>לאט</option><option value="1" ${S.settings.rate==1?"selected":""}>רגיל</option><option value="1.15" ${S.settings.rate==1.15?"selected":""}>מהיר כמו בבית</option></select></label>
     <label class="f row"><input type="checkbox" id="s-auto" ${S.settings.autoplay?"checked":""} style="min-height:auto;width:22px;height:22px"> להשמיע אוטומטית</label>
     <label class="f row"><input type="checkbox" id="s-listen" ${S.settings.listenFirst?"checked":""} style="min-height:auto;width:22px;height:22px"> קודם רק לשמוע, הטקסט מוסתר</label>
-    <p class="muted">${db?"ההתקדמות נשמרת בחשבון שלך ומסונכרנת בין מכשירים.":"ההתקדמות נשמרת במכשיר הזה."} רמה נוכחית במשחק: ${level()}.</p><div id="s-native"></div>`,
+    <p class="muted">${db?"ההתקדמות נשמרת בחשבון שלך ומסונכרנת בין מכשירים.":"ההתקדמות נשמרת במכשיר הזה."} הרמה שלך: ${playerLv()}.</p>
+    <label class="f row"><input type="checkbox" id="s-snd" ${soundOn()?"checked":""} style="min-height:auto;width:22px;height:22px"> מוזיקה וצלילים ברקע</label><div id="s-native"></div>`,
   root=>{
     if(window.MM) MM.settings(root.querySelector("#s-native")); else exportBox(root.querySelector("#s-native"));
     root.querySelector("#s-new").onchange=e=>{ S.settings.newPerDay=+e.target.value; putSettings(); };
     root.querySelector("#s-voice").onchange=e=>{ S.settings.voice=e.target.value; putSettings(); say("Che, ¿cómo andás? Yo me llamo "+(pet()?.name||"Maki")+"."); };
     root.querySelector("#s-test").onclick=()=>say("Che, ¿cómo andás? Ayer fuimos a la playa y comimos unas empanadas riquísimas.");
     root.querySelector("#s-rate").onchange=e=>{ S.settings.rate=+e.target.value; putSettings(); };
+    root.querySelector("#s-snd").onchange=()=>toggleSound();
     root.querySelector("#s-auto").onchange=e=>{ S.settings.autoplay=e.target.checked; putSettings(); };
     root.querySelector("#s-listen").onchange=e=>{ S.settings.listenFirst=e.target.checked; putSettings(); };
     root.querySelector("#s-lang").onchange=e=>{ G.lang=e.target.value; L=LANGS[G.lang]; ITEMS_CACHE=null; langOk=null; loadS(); saveG(); closeSheet(); if(!pet()) openCreator(true); else enterRoom("home"); };
@@ -1376,11 +1400,12 @@ function openPlot(i){
 }
 
 // ================= functional furniture =================
-const FURN_ACT={tele:"tv",estante:"books",tocadiscos:"music",guitarra:"music",piano:"music",karaoke:"karaoke",telescopio:"stars",cama:"sleep",futon:"sleep",dosel:"sleep",heladera:"food",hornalla:"cook",banadera:"wash",onsen:"wash",mate:"mate",pecera:"fish",sillon:"rest",sofa:"rest",mesa:"host",kotatsu:"host",parrilla:"host"};
+const FURN_ACT={bola:"party",tele:"tv",estante:"books",tocadiscos:"music",guitarra:"music",piano:"music",karaoke:"karaoke",telescopio:"stars",cama:"sleep",futon:"sleep",dosel:"sleep",heladera:"food",hornalla:"cook",banadera:"wash",onsen:"wash",mate:"mate",pecera:"fish",sillon:"rest",sofa:"rest",mesa:"host",kotatsu:"host",parrilla:"host"};
 function furnAct(f){
   const a=FURN_ACT[f.id]; const k=dayKey(Date.now()); G.fun=G.fun||{};
   const once=(key,ms)=>{ const t=G.fun[key]||0; if(Date.now()-t<ms) return false; G.fun[key]=Date.now(); saveG(); return true; };
   if(!a){ petBubble(L.noun(f.id[0])?"":"",""); say(L.noun(f.id)); toast(L.noun(f.id)+" = "+L.he(f.id)); return; }
+  if(a==="party") return homeParty();
   if(a==="tv") return openListen("tv");
   if(a==="books") return openStories();
   if(a==="music"||a==="karaoke") return openSongs(a==="karaoke");
@@ -1492,22 +1517,258 @@ function finishObra(o, paint){ const s=obra(o.id); s.st="done"; if(!G.house.room
   if(o.id==="quincho") G.furn.push({u:"parrilla"+Date.now().toString(36), id:"parrilla", room:"quincho", x:50, y:70});
   earn(15); bump("f",20); saveG(); }
 
+// ================= sound: soft generated music, ambience and effects (no files, nothing to pay) =================
+const SND={ctx:null, out:null, mus:null, next:0, i:0, party:0, duck:0, mic:false, noise:null};
+const SCALES={default:[0,2,4,7,9,12,14,16], temple:[0,1,5,7,8,12,13,17], teahouse:[0,2,5,7,9,12,14,17], bamboo:[0,3,5,7,10,12,15,17], club:[0,2,3,5,7,8,11,12]};
+const soundOn = () => G.snd!==false;
+function sndInit(){
+  if(SND.ctx){ if(SND.ctx.state==="suspended"&&!document.hidden) SND.ctx.resume().catch(()=>{}); return; }
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC||!soundOn()) return;
+  try{ const c=SND.ctx=new AC(); SND.out=c.createGain(); SND.out.gain.value=.5; SND.out.connect(c.destination);
+    SND.mus=c.createGain(); SND.mus.gain.value=0; SND.mus.connect(SND.out);
+    SND.water=c.createGain(); SND.water.gain.value=0; const len=c.sampleRate*3, buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0); let v=0; for(let i=0;i<len;i++){ v=v*.97+(Math.random()*2-1)*.03; d[i]=v*6; }
+    for(let i=0;i<4000;i++){ const k=i/4000; d[len-4000+i]=d[len-4000+i]*(1-k)+d[i]*k; }
+    const n=c.createBufferSource(); n.buffer=buf; n.loop=true; n.loopStart=4000/c.sampleRate; const f=c.createBiquadFilter(); f.type="lowpass"; f.frequency.value=900; n.connect(f); f.connect(SND.water); SND.water.connect(SND.mus); n.start();
+    SND.next=c.currentTime+.3; setInterval(musicTick,200); mixTick(); }
+  catch(e){ SND.ctx=null; }
+}
+function tone(freq,t,dur,vol,type,dest){ const c=SND.ctx, o=c.createOscillator(), g=c.createGain(); o.type=type||"triangle"; o.frequency.value=freq; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(dest||SND.out); o.start(t); o.stop(t+dur+.05); }
+function mixTick(){ const c=SND.ctx; if(!c) return; const party=Date.now()<SND.party; const sheet=$("sheet").classList.contains("on");
+  const v=!soundOn()||SND.mic?0:SND.duck>0?.1:party?.8:sheet?.22:.5; SND.mus.gain.setTargetAtTime(v,c.currentTime,.15);
+  SND.water.gain.setTargetAtTime({pond:.35,playa:.55,plaza:.3}[room]||0,c.currentTime,.4); }
+function musicTick(){ const c=SND.ctx; if(!c||c.state!=="running") return; mixTick(); if(SND.next<c.currentTime) SND.next=c.currentTime+.05;
+  const party=Date.now()<SND.party, sc=SCALES[room]||SCALES.default, hz=n=>220*Math.pow(2,n/12);
+  while(SND.next<c.currentTime+.5){ const t=SND.next, i=SND.i++;
+    if(party){ if(i%2===0) tone(hz(-24+[0,0,5,7][(i>>3)%4]),t,.18,.35,"triangle",SND.mus); if(i%4===2) tone(1800,t,.04,.06,"square",SND.mus); tone(hz(sc[(i*3+(i>>2))%8]+12),t,.16,.1,"square",SND.mus); SND.next+=.17; }
+    else { if(i%8===0) tone(hz(-12+[0,-3,5,-5][(i>>3)%4]),t,3.2,.13,"sine",SND.mus); if(Math.random()<.62){ SND.w=clamp((SND.w??3)+Math.floor(Math.random()*5)-2,0,7); tone(hz(sc[SND.w]+12),t,1.3,.1,"triangle",SND.mus); }
+      if((room==="bamboo"||room==="plaza"||room==="map")&&Math.random()<.05){ const b=2200+Math.random()*900; tone(b,t,.08,.03,"sine",SND.mus); tone(b*1.2,t+.1,.1,.03,"sine",SND.mus); }
+      SND.next+=.46; } } }
+function sfx(k){ if(!soundOn()||SND.mic) return; sndInit(); const c=SND.ctx; if(!c||c.state!=="running") return; const t=c.currentTime+.01;
+  if(k==="coin"){ tone(1047,t,.12,.1,"sine"); tone(1568,t+.07,.22,.1,"sine"); }
+  else if(k==="pop") tone(620,t,.09,.08,"sine");
+  else if(k==="star"){ [784,988,1175,1568].forEach((f,i)=>tone(f,t+i*.08,.35,.1,"triangle")); }
+  else if(k==="level"){ [523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,t+i*.13,i===6?1.2:.3,.16,"triangle")); [262,330,392].forEach(f=>tone(f,t+.78,1.4,.1,"sine")); }
+  else if(k==="boom"){ tone(90,t,.5,.3,"sine"); [1200,1500,1900].forEach((f,i)=>tone(f,t+.05+i*.05,.3,.04,"triangle")); } }
+function toggleSound(){ G.snd=!soundOn(); saveG(); if(G.snd) sndInit(); mixTick(); }
+document.addEventListener("pointerdown",()=>sndInit(),{passive:true});
+document.addEventListener("visibilitychange",()=>{ const c=SND.ctx; if(!c) return; if(document.hidden) c.suspend().catch(()=>{}); else c.resume().catch(()=>{}); });
+
+// ================= player levels: words that really stayed =================
+const LV=()=>L.levels;
+function lvState(){ G.plv=G.plv||{}; return G.plv[G.lang]||(G.plv[G.lang]={lv:1,seen:1,given:[]}); }
+const playerLv = () => lvState().lv;
+const lvNeed = lv => { const N=LV().need; return lv<=N.length?N[lv-1]:N[N.length-1]+(lv-N.length)*LV().after; };
+const lvInfo = lv => LV().list[lv-1]||LV().legend;
+const lvTitle = lv => { const i=lvInfo(lv); return i===LV().legend?`${i.t} ${lv-LV().list.length}`:i.t; };
+const lvHe = lv => { const i=lvInfo(lv); return i===LV().legend?`${i.he} ${lv-LV().list.length}`:i.he; };
+function lvWords(){ let stable=0, warm=0; for(const k in S.cards){ if(!k.endsWith("|r")) continue; const v=S.cards[k].ivl||0; if(v>=LV().stable) stable++; else if(v>=1) warm++; } return {stable,warm}; }
+function lvProgress(){ const lv=playerLv(), w=lvWords(), a=lvNeed(lv), b=lvNeed(lv+1), n=b-a, have=clamp(w.stable-a,0,n); return {lv, have, n, left:Math.max(0,b-w.stable), warm:w.warm, stable:w.stable, pct:100*have/n, wpct:clamp(100*w.warm/n,0,100-100*have/n)}; }
+const lvBarHTML = p => `<div class="lvb" role="img" aria-label="${p.have} מתוך ${p.n}"><i style="width:${p.pct}%"></i><i class="w" style="width:${p.wpct}%"></i></div>`;
+function renderLvBar(){ const b=$("lvbar"); if(!b||!L.levels) return; if(!pet()){ b.hidden=true; return; } b.hidden=false; const p=lvProgress(); b.innerHTML=`<span class="lvn">${p.lv}</span><b lang="es">${esc(lvTitle(p.lv))}</b>${lvBarHTML(p)}<small>${p.have}/${p.n} ⭐</small>`; }
+function lvGive(lv){ const st=lvState(); if(st.given.includes(lv)) return; const i=lvInfo(lv); st.given.push(lv);
+  if(i.k==="wear"&&!G.own.includes(i.id)) G.own.push(i.id);
+  if(i.k==="furn") G.furn.push({u:i.id+Date.now().toString(36),id:i.id,room:null,x:50,y:60});
+  if(i.k==="coins") G.coins+=i.n; }
+function levelCheck(){ if(!pet()||!L.levels) return; const st=lvState(), n=lvWords().stable; let up=false; while(n>=lvNeed(st.lv+1)){ st.lv++; up=true; } 
+  for(let l=2;l<=st.lv;l++) lvGive(l); if(up) saveG(); renderLvBar(); if(st.seen<st.lv) showLevelUp(); }
+const hasMascota = id => LV()?.list.some((x,i)=>x.k==="mascota"&&x.id===id&&playerLv()>i);
+const areaLv = id => { const i=LV()?.list.findIndex(x=>x.k==="area"&&x.id===id); return i>=0?i+1:0; };
+function lvPic(i){ if(i.k==="area") return ART.MAPICON[i.id]; if(i.k==="wear"){ const p=pet(), slot=Object.keys(WEAR).find(s=>WEAR[s].includes(i.id)); return ART.pet({...p,wear:{...(p.wear||{}),[slot]:i.id}},"happy"); } if(i.k==="mascota") return ART.mascota(i.id); if(i.k==="furn") return ART.ITEMS[i.id]; return `<span class="bigem">${i.k==="coins"?"🧰":"🎆"}</span>`; }
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+function confetti(n,host){ if(calm()) return; const c=["#ff8fab","#ffd23f","#9ddcb5","#8fd3f4","#9b7fe0","#ff9a3c"]; const f=document.createElement("div"); f.className="confetti";
+  f.innerHTML=Array.from({length:n||60},(_,i)=>`<i style="left:${Math.random()*100}%;background:${c[i%6]};animation-delay:${(Math.random()*.9).toFixed(2)}s;animation-duration:${(2+Math.random()*1.8).toFixed(2)}s;--r:${Math.round(Math.random()*900-450)}deg;--x:${Math.round(Math.random()*120-60)}px"></i>`).join(""); (host||document.body).appendChild(f); setTimeout(()=>f.remove(),4800); }
+function fireworks(){ sfx("boom"); if(calm()) return; for(let b=0;b<5;b++) setTimeout(()=>{ const f=document.createElement("div"); f.className="fw"; f.style.left=(15+Math.random()*70)+"%"; f.style.top=(12+Math.random()*34)+"%"; const h=Math.round(Math.random()*360);
+  f.innerHTML=Array.from({length:18},(_,i)=>`<i style="--a:${i*20}deg;background:hsl(${h+i%3*24} 95% 65%)"></i>`).join(""); $("stage").appendChild(f); sfx("boom"); setTimeout(()=>f.remove(),1500); },b*520); }
+const partyOpen = () => !!$("lvup");
+function closeLevelUp(){ $("lvup")?.remove(); stopSpeak(); const st=lvState(); st.seen=Math.min(st.lv,st.seen+1); saveG(); renderLvBar(); if(st.seen<st.lv) setTimeout(showLevelUp,300); else if(room==="map"||room==="home") enterRoom(room,true); }
+function showLevelUp(){
+  if(partyOpen()) return; const lv=lvState().seen+1, i=lvInfo(lv); stopSpeak(); clearTimeout(autoT);
+  const o=document.createElement("div"); o.id="lvup"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true");
+  o.innerHTML=`<div class="card"><div class="ray"></div><div class="badge">${lv}</div><h2 class="es" lang="es">¡Subiste de nivel!</h2><p class="ttl"><span lang="es" class="es">${esc(lvTitle(lv))}</span><br><small>${esc(lvHe(lv))}</small></p><div class="dancer">${ART.pet(pet(),"happy")}</div><p>${lvWords().stable} מילים כבר נשארו איתך לטווח ארוך.</p><button class="pri big" id="lvopen">🎁 לפתוח את המתנה</button></div>`;
+  document.body.appendChild(o); confetti(90,o); sfx("level"); setTimeout(()=>partyOpen()&&say(LV().up(lv),{who:"pet"}),1500);
+  o.querySelector("#lvopen").focus(); o.querySelector("#lvopen").onclick=()=>{ confetti(50,o); sfx("star"); say(i.es);
+    const go={area:"ללכת לשם עכשיו",wear:"ללבוש עכשיו",mascota:"הביתה, להגיד שלום",furn:"הביתה, לשים בחדר",emote:"להדליק עכשיו"}[i.k];
+    o.querySelector(".card").innerHTML=`<h2>${esc(i.gift)}</h2><p class="es" lang="es" style="font-size:22px;margin:0">${esc(i.es)}</p><div class="prize">${lvPic(i)}</div><p>${esc(i.d)}</p>${go?`<button class="pri big" id="lvgo">${go}</button>`:""}<button class="${go?"ghost":"pri"} big" id="lvok">${go?"אחר כך":"איזה כיף!"}</button>`;
+    const act=()=>{ const p=pet(); if(i.k==="area"){ closeSheet(); enterRoom(i.id); } else if(i.k==="wear"){ const slot=Object.keys(WEAR).find(s=>WEAR[s].includes(i.id)); (p.wear=p.wear||{})[slot]=i.id; saveG(); drawPet(); } else if(i.k==="emote"){ closeSheet(); doEmote(i.id); } else { closeSheet(); enterRoom("home"); } };
+    o.querySelector("#lvok").onclick=closeLevelUp; const g=o.querySelector("#lvgo"); if(g) g.onclick=()=>{ closeLevelUp(); act(); }; };
+}
+function openLevels(){
+  const p=lvProgress(), next=lvInfo(p.lv+1);
+  const near=Object.keys(S.cards).filter(k=>k.endsWith("|r")&&S.cards[k].ivl>=1&&S.cards[k].ivl<LV().stable).sort((a,b)=>S.cards[b].ivl-S.cards[a].ivl||S.cards[a].due-S.cards[b].due).map(k=>[itemById(k.split("|")[0]),S.cards[k]]).filter(x=>x[0]).slice(0,6);
+  openSheet("הרמה שלי", `<div class="lvhead"><div class="badge">${p.lv}</div><div><div class="es" lang="es" style="font-size:24px">${esc(lvTitle(p.lv))}</div><div class="muted">${esc(lvHe(p.lv))}</div></div></div>${lvBarHTML(p)}
+    <p style="margin:6px 0"><b>עוד ${p.left} מילים לרמה ${p.lv+1}.</b> ${p.warm?`<span class="muted">${p.warm} מילים כבר בדרך (הפס הבהיר).</span>`:""}</p>
+    <div class="qcard"><b>🎁 ברמה ${p.lv+1}: ${esc(next.gift)}</b><small class="muted">${esc(next.d)}</small></div>
+    <p class="muted">מילה נספרת כשזכרת אותה שוב אחרי הפסקה של כמה ימים, לא כשרק ראית אותה. רמה שהגעת אליה לא יורדת אף פעם, גם אם מילים נחלשות.</p>
+    <button class="pri big" id="lvstudy">לחזק מילים עכשיו</button>
+    ${near.length?`<h3>הכי קרובות להיספר</h3><div class="list">${near.map(([it,c])=>`<div class="it"><button class="ghost icon" data-ln="${esc(it.id)}" style="padding:4px" aria-label="להשמיע">${SPK}</button><div><div class="es" lang="es" style="font-size:17px">${esc(it.es)}</div><div class="muted">${esc(it.he)}</div></div><small class="muted">${c.due<=dayAt(Date.now(),1)?"היום":fmtGap(c.due-Date.now())}</small></div>`).join("")}</div>`:""}
+    <h3>כל הרמות</h3><div class="col">${LV().list.map((x,i)=>{ const lv=i+1, got=lv<=p.lv, nx=lv===p.lv+1; return `<div class="lvrow ${got?"got":""} ${nx?"nx":""}"><span class="lvn">${lv}</span><div><b lang="es">${esc(x.t)}</b> <span class="muted">${esc(x.he)}</span><br><small>${got||nx?(x.gift?esc(x.gift):"ההתחלה שלך"):"הפתעה"}</small></div><small class="muted">${got?"✓":lvNeed(lv)+" ⭐"}</small></div>`; }).join("")}<p class="muted">אחרי רמה 10 ממשיכים: כל ${LV().after} מילים עוד רמה ותיבת מטבעות.</p></div>
+    <h3>אלבום החותמות</h3>${stampsHTML()}`,
+  root=>{ root.querySelectorAll("[data-ln]").forEach(b=>b.onclick=()=>{ const it=itemById(b.dataset.ln); it&&say(it.es); }); root.querySelector("#lvstudy").onclick=()=>{ closeSheet(); enterRoom("teahouse"); setTimeout(()=>openReview(),400); }; });
+}
+
+// ================= islanders: everyone who walks around =================
+const seedOf = s => { let h=2166136261; for(const c of s){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; };
+function seeded(a,s){ let x=seedOf(s)||1; const r=()=>{ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; return x/4294967296; }; a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+for(const l of Object.values(LANGS)) for(const i of (l.islanders||[])){ i.svg=ART.pet(i.look,"happy"); VP["i:"+i.n]={p:i.p,r:i.r,v:i.p>1.1?"airy":"buttery"}; }
+VP.coco={v:"buttery",p:.75,r:.9}; VP.quique={v:"glassy",p:1.2,r:1.1};
+const RING=`<svg class="ring" viewBox="0 0 120 40"><ellipse cx="60" cy="20" rx="54" ry="16" fill="#ff8fab"/><path d="M14 11 l14 -5 l6 9 l-16 6z M60 4 h16 l-2 9 h-14z M106 11 l6 8 l-14 9 l-8 -7z M30 34 l10 -8 l14 2 l-4 8z M76 36 l-4 -8 l14 -2 l8 6z" fill="#fff"/><ellipse cx="60" cy="16" rx="34" ry="7" fill="#e0587e"/></svg>`;
+let actors=[], lifeTok=0, talking=false, lastTalk=0, lastPet=Date.now(), lifeRoom=null;
+const lifePaused = () => document.hidden||editMode||partyOpen()||$("sheet").classList.contains("on")||$("view-dict").classList.contains("on");
+const pause = async (ms,tok) => { await wait(ms); while(tok===lifeTok&&lifePaused()) await wait(400); return tok===lifeTok; };
+const eventToday = () => { const E=L.events; return E?E[Math.floor(dayStart(Date.now())/DAY)%E.length]:null; };
+function castFor(id){
+  if(!L.islanders||id.startsWith("visit-")) return [];
+  if(id==="home") return ["churro","pelusa"].filter(hasMascota).map(m=>({key:m,kind:"mascota",name:m==="churro"?"Churro":"Pelusa",svg:ART.mascota(m)}));
+  if(id.startsWith("home-")) return [];
+  const slot=dayKey(Date.now())+id+Math.floor(Date.now()/(2*HOUR)), host=ROOMS[id]?.npc?.id, ev=eventToday(), fest=ev&&ev.room===id;
+  const ppl=seeded(L.islanders,slot).slice(0,fest?4:id==="map"?3:2).map(i=>({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg}));
+  const res=id==="barrio"?[]:seeded(Object.keys(L.people).filter(n=>n!==host),slot+"r").slice(0,1).map(n=>({key:n,kind:"res",name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()}));
+  return ppl.concat(res);
+}
+function busySpots(){ const R0=getRoom(room); const b=[petPos.slice(),...(R0?.spots||[]).map(s=>[s.x,s.y+5])]; if(R0?.npc) b.push([R0.npc.x,R0.npc.y]); $("spots").querySelectorAll("[data-spot]").forEach(e=>b.push([parseFloat(e.style.left),parseFloat(e.style.top)+5])); return b; }
+function freeSpot(me){ const R0=getRoom(room), bs=busySpots().concat(actors.filter(a=>a!==me).map(a=>[a.x,a.y])); let best=null, bd=-1;
+  for(let i=0;i<14;i++){ const x=10+Math.random()*80, y=clamp(R0.floor[0]+Math.random()*(R0.floor[1]-R0.floor[0]),room==="map"?24:0,94); const d=Math.min(99,...bs.map(([a,b])=>Math.hypot(a-x,(b-y)*1.5))); if(d>bd){ bd=d; best=[x,y]; } if(d>22) break; } return best; }
+function addActor(c,x,y){ const el=document.createElement("button"); el.className="npc amb"+(room==="map"?" sm":"")+(c.kind==="mascota"?" pt":"")+(room==="pond"?" swim":""); el.dataset.who=c.key; el.style.left=x+"%"; el.style.top=y+"%"; el.innerHTML=`<span class="in">${c.svg}${room==="pond"?RING:""}</span><span class="nm" lang="es">${esc(c.name)}</span>`; $("spots").appendChild(el);
+  const a={...c,x,y,el,busy:false}; actors.push(a); el.onclick=e=>{ e.stopPropagation(); if(editMode) return; tapActor(a); }; return a; }
+function go(a,x,y){ const d=Math.hypot(x-a.x,y-a.y), t=Math.max(.5,d/(a.kind==="mascota"?26:17)); a.el.style.transition=`left ${t}s linear,top ${t}s linear`; a.el.classList.add("walk"); a.el.querySelector(".in").style.transform=x>a.x&&a.key==="churro"?"scaleX(-1)":""; a.x=x; a.y=y; a.el.style.left=x+"%"; a.el.style.top=y+"%"; clearTimeout(a.h); a.h=setTimeout(()=>a.el.classList.remove("walk"),t*1000); return t*1000; }
+function pop(a,em){ const s=document.createElement("span"); s.className="emo"; s.textContent=em; a.el.appendChild(s); setTimeout(()=>s.remove(),1900); }
+function act(el,cls,ms){ const t=el.querySelector(".in")||el.querySelector(".flip")||el; t.classList.remove("a-wave","a-jump","a-dance","a-tango"); void t.offsetWidth; t.classList.add("a-"+cls); setTimeout(()=>t.classList.remove("a-"+cls),ms||1300); }
+function spawnLife(){
+  const keep=lifeRoom===room&&actors.length?Object.fromEntries(actors.map(a=>[a.key,[a.x,a.y]])):{}; const again=lifeRoom===room; lifeTok++; talking=false; actors=[]; lifeRoom=room; if(!pet()) return;
+  for(const c of castFor(room)){ const p=keep[c.key]||freeSpot(); addActor(c,p[0],p[1]); }
+  const tok=lifeTok; if(!again&&actors.length&&actors[0].kind!=="mascota") (async()=>{ if(!await pause(2400,tok)) return; const a=rnd(actors.filter(x=>!x.busy)); if(!a) return; a.busy=true; const seen=(G.isl||{})[a.key]; const x=clamp(petPos[0]+(petPos[0]>50?-22:22),10,90);
+    if(await pause(go(a,x,clamp(petPos[1],...getRoom(room).floor)),tok)){ const n=pet().name; npcSay(a.el,rnd(seen?L.world.back:L.world.hi)(n),4500); act(a.el,"wave"); if(await pause(3500,tok)) a.busy=false; } })();
+}
+const recallWord = () => { const f=focusItems().filter(x=>x.es.length<=26&&x.he.length<=30); return f.length?rnd(f):null; };
+function gossipFor(){ const th=[...new Set(focusItems().map(x=>x.t))]; const w=L.gossip.map(g=>[g,g.t.includes(room)?3:g.t.some(t=>th.includes(t))?3:g.t.includes("*")?1:0]).filter(x=>x[1]); let r=Math.random()*w.reduce((a,x)=>a+x[1],0); for(const [g,n] of w){ r-=n; if(r<=0) return g.l; } return w[0][0].l; }
+async function chatter(){
+  const free=shuffle(actors.filter(a=>!a.busy&&a.kind!=="mascota")); if(free.length<2) return; const [a,b]=free, tok=lifeTok; talking=true; a.busy=b.busy=true; lastTalk=Date.now();
+  const ok=await pause(go(b,clamp(a.x+(a.x>50?-17:17),8,92),clamp(a.y+2,...getRoom(room).floor)),tok);
+  if(ok){ const w=Math.random()<.5?recallWord():null, W=L.world; const lines=w?[[0,...W.recall(w.he)],[1,...W.recallOk(w.es)],[0,...rnd(W.recallYes)]]:gossipFor(); if(w){ focusHit(w.id); lines[1][2]=w.he; }
+    for(const [k,es,he] of lines){ const t=2300+es.length*45; npcSay(k?b.el:a.el,[es,he],t+500); act(k?b.el:a.el,"wave",700); if(!await pause(t,tok)) return; } a.busy=b.busy=false; }
+  if(tok===lifeTok){ talking=false; lastTalk=Date.now(); } }
+async function comeAndGo(){ const tok=lifeTok, isl=actors.filter(a=>a.kind==="isl"&&!a.busy), door=getRoom(room).spots.find(s=>s.id==="door"); if(!door) return; const dx=door.x, dy=clamp(door.y+4,...getRoom(room).floor);
+  if(actors.length>3&&isl.length){ const a=rnd(isl); a.busy=true; npcSay(a.el,rnd(L.world.leave),2600); act(a.el,"wave"); if(!await pause(1800,tok)) return; if(!await pause(go(a,dx,dy),tok)) return; a.el.remove(); actors=actors.filter(x=>x!==a); }
+  else { const out=L.islanders.filter(i=>!actors.some(a=>a.key==="i:"+i.n)); if(!out.length) return; const i=rnd(out), a=addActor({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg},dx,dy); a.busy=true; npcSay(a.el,rnd(L.world.join),2600); if(!await pause(900,tok)) return; const p=freeSpot(a); if(await pause(go(a,p[0],p[1]),tok)) a.busy=false; } }
+function lifeTick(){
+  if(lifePaused()||!pet()) return; const free=actors.filter(a=>!a.busy), r=Math.random();
+  if(Date.now()-lastPet>45e3&&!$("pet").querySelector(".bubble")){ lastPet=Date.now(); const w=recallWord(); if(w){ petBubble(L.world.petRecall(w.es)[0],w.he,8000); focusHit(w.id); act($("pet"),"jump"); return; } }
+  if(!free.length) return; const a=rnd(free);
+  if(a.kind==="mascota"){ if(r<.4){ const p=freeSpot(a); go(a,p[0],p[1]); } else if(r<.46) npcSay(a.el,rnd(L.world.mascota[a.key]),3000); else if(r<.55) pop(a,a.key==="churro"?"🐾":"💤"); return; }
+  if(!talking&&Date.now()-lastTalk>5000&&r<.4) chatter(); else if(r<.75){ const p=freeSpot(a); go(a,p[0],p[1]); } else if(r<.95) pop(a,rnd(L.world.think)); else if(room!=="map"&&!talking) comeAndGo();
+}
+setInterval(lifeTick,1500);
+function tapActor(a){ sfx("pop"); lastPet=Date.now(); if(a.kind==="mascota"){ act(a.el,"jump"); pop(a,"❤️"); const l=rnd(L.world.mascota[a.key]); npcSay(a.el,l,3500); say(l[0],{who:"pet"}); G.fun=G.fun||{}; if(Date.now()-(G.fun.mascota||0)>20*MIN){ G.fun.mascota=Date.now(); bump("f",6); } return; }
+  if(a.guest) return doEmote("baile"); const R0=getRoom(room); walkTo(clamp(a.x+(a.x>50?-13:13),8,92),clamp(a.y+1,...R0.floor)); openIslander(a); }
+
+// ---- multiple choice helper: today's words first ----
+function pickQ(prev){ const f=focusItems(), base=L.vocab.filter(v=>v.l<=level()+1); const pool=f.length>=4?f:f.concat(shuffle(base).slice(0,12)); let t=rnd(pool); for(let i=0;i<8&&prev?.includes(t.id);i++) t=rnd(pool);
+  const ok=x=>x.id!==t.id&&x.he!==t.he&&similarity(bareEs(x.es),bareEs(t.es))<.5; const near=shuffle(f.concat(base).filter(x=>ok(x)&&x.t===t.t)), any=shuffle(base.filter(ok)), o=[]; for(const x of near.concat(any)){ if(o.length>=2) break; if(!o.some(y=>y.he===x.he||bareEs(y.es)===bareEs(x.es))) o.push(x); } return {t, opts:shuffle([t,...o])}; }
+function relOf(k){ G.isl=G.isl||{}; return G.isl[k]||(G.isl[k]={n:0,d:""}); }
+function openIslander(a){
+  const k=dayKey(Date.now()), rel=relOf(a.key), first=rel.d!==k, W=L.world, name=pet().name; let gift=null, turnN=0, prev=[];
+  if(first){ rel.d=k; rel.n++; if(rel.n%3===0){ gift=rnd(TREATS); G.fridge[gift]=(G.fridge[gift]||0)+1; } if(a.kind==="res") addPts(a.key,1); saveG(); }
+  const draw=root=>{ const help=turnN%2===0, st=help?null:rnd(L.smalltalk), q=help?pickQ(prev):null; if(q) prev.push(q.t.id);
+    const line=help?rnd(W.helpAsk)(q.t.he):st.q, opts=help?q.opts.map(o=>({t:o.es,ok:o.id===q.t.id})):shuffle(st.o.map((t,i)=>({t,ok:i===0}))); let miss=0;
+    root.innerHTML=`${gift?`<div class="task">🎁 ${esc(a.name)}: <bdi lang="es">${esc(W.gift[0])}</bdi> קיבלת ${esc(L.he(gift))}, זה במקרר.</div>`:""}${sayBlock(a.svg,line[0],line[1],false)}
+      <h3>${help?"איך אומרים את זה?":"מה מתאים לענות?"}</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-io="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o.t)}</span></button>`).join("")}</div><div id="ires"></div>`;
+    gift=null; wireSay(root,line[0]); if(S.settings.autoplay) say(line[0],{who:a.key});
+    root.querySelectorAll("[data-io]").forEach(b=>b.onclick=()=>{ const o=opts[+b.dataset.io]; if(!o.ok){ miss++; b.classList.add("wrongx"); toast(W.helpNo[1]); return; }
+      root.querySelectorAll("[data-io]").forEach(x=>x.disabled=true); b.classList.add("right"); if(help) meet(q.t.id); const d=gday(); d.isl=(d.isl||0)+1; if(d.isl<=12) earn(miss?1:2,b); saveG(); const r=help?rnd(W.helpOk):st.r; turnN++;
+      root.querySelector("#ires").innerHTML=`<div class="msg them open" style="margin-top:10px"><div class="who" lang="es">${esc(a.name)}</div><div lang="es" dir="ltr">${esc(r[0])}</div><div class="tr">${esc(r[1])}</div></div><div class="row" style="margin-top:10px"><button class="pri" id="imore">עוד קצת לדבר</button><button id="ibye">להמשיך להסתובב</button></div>`;
+      say(help?o.t+". "+r[0]:r[0],{who:a.key}); root.querySelector("#imore").onclick=()=>draw(root); root.querySelector("#ibye").onclick=closeSheet; root.querySelector("#ires").scrollIntoView({block:"nearest"}); }); };
+  openSheet(a.name, "", draw, ()=>{ if(turnN&&a.el.isConnected){ pop(a,"❤️"); act(a.el,"jump"); } });
+}
+
+// ================= quick emotes =================
+function doEmote(id){ const e=L.emotes.find(x=>x.id===id); if(!e||(e.lv&&playerLv()<e.lv)) return; $("emenu").hidden=true; lastPet=Date.now();
+  petBubble(e.es,e.he,4000); say(e.es,{who:"pet"}); const ms=e.party?6000:1300; act($("pet"),e.a,ms); if(e.party) SND.party=Date.now()+(id==="tango"?9000:7000); if(e.fire) fireworks();
+  G.fun=G.fun||{}; if(Date.now()-(G.fun.emo||0)>15*MIN){ G.fun.emo=Date.now(); bump("f",5); act($("pet"),e.a,ms); }
+  const tok=lifeTok, near=shuffle(actors.filter(a=>a.kind!=="mascota")); near.forEach((a,i)=>setTimeout(()=>{ if(tok!==lifeTok) return; act(a.el,e.a,ms); if(i<2) npcSay(a.el,e.re[i%e.re.length],3600); else pop(a,e.e); },700+i*650));
+  actors.filter(a=>a.kind==="mascota").forEach(a=>{ act(a.el,"jump"); pop(a,"❤️"); }); const h=$("spots").querySelector("[data-npc]"); if(h) setTimeout(()=>h.isConnected&&act(h,e.a,ms),900); }
+function renderEmotes(){ const m=$("emenu"); m.innerHTML=L.emotes.map(e=>{ const lock=e.lv&&playerLv()<e.lv; return `<button data-em="${e.id}" ${lock?"disabled":""} aria-label="${esc(e.he)}"><span>${lock?"🔒":e.e}</span><small lang="es">${lock?"רמה "+e.lv:esc(e.es.replace(/[¡!¿?]/g,"").split(" ").slice(-2).join(" "))}</small></button>`; }).join("")+`<button id="esnd" aria-label="צלילים"><span>${soundOn()?"🔊":"🔇"}</span><small>${soundOn()?"צלילים":"שקט"}</small></button>`;
+  m.querySelectorAll("[data-em]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); doEmote(b.dataset.em); }); m.querySelector("#esnd").onclick=ev=>{ ev.stopPropagation(); toggleSound(); renderEmotes(); }; }
+$("emo").onclick=e=>{ e.stopPropagation(); const m=$("emenu"); if(m.hidden) renderEmotes(); m.hidden=!m.hidden; };
+function touchPet(){ lastPet=Date.now(); sfx("pop"); act($("pet"),"jump"); const l=rnd(L.world.petTouch); petBubble(l[0],l[1],3500); say(l[0],{who:"pet"}); const h=document.createElement("span"); h.className="emo"; h.textContent="❤️"; $("pet").appendChild(h); setTimeout(()=>h.remove(),1900); G.fun=G.fun||{}; if(Date.now()-(G.fun.touch||0)>15*MIN){ G.fun.touch=Date.now(); bump("f",4); act($("pet"),"jump"); } }
+async function homeParty(){ const tok=lifeTok; if(actors.some(a=>a.guest)) return; SND.party=Date.now()+16e3; const d=document.createElement("div"); d.className="disco"; $("stage").appendChild(d); setTimeout(()=>d.remove(),16e3); petBubble(L.world.party[0],L.world.party[1],4000); say(L.world.party[0],{who:"pet"});
+  const g=shuffle(Object.keys(L.people)).slice(0,4).map((n,i)=>{ const a=addActor({key:n,kind:"res",guest:true,name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()},50,90); a.busy=true; go(a,[18,40,62,84][i],[74,70,70,76][i]); return a; });
+  if(!await pause(2200,tok)) return; act($("pet"),"dance",12e3); g.forEach((a,i)=>{ act(a.el,"dance",12e3); if(i<2) setTimeout(()=>tok===lifeTok&&npcSay(a.el,rnd(L.emotes.find(x=>x.id==="baile").re),3500),i*2500); });
+  G.fun=G.fun||{}; if(Date.now()-(G.fun.party||0)>HOUR){ G.fun.party=Date.now(); bump("f",20); } if(!await pause(12500,tok)) return; g.forEach(a=>{ npcSay(a.el,rnd(L.world.leave),2000); const t=go(a,50,92); setTimeout(()=>a.el.remove(),t); }); actors=actors.filter(a=>!a.guest); }
+
+// ================= daily event and stamps =================
+function stampsHTML(){ return `<div class="stamps">${L.events.map(e=>`<div class="${G.stamps?.[e.id]?"on":""}"><span>${G.stamps?.[e.id]?e.s:"?"}</span><small lang="es">${esc(e.es)}</small></div>`).join("")}</div>`; }
+const buntingSVG = c => `<svg class="bunting" viewBox="0 0 360 60" preserveAspectRatio="none"><path d="M0 6 Q90 44 180 20 T360 8" stroke="#8a7486" stroke-width="2" fill="none"/>${Array.from({length:13},(_,i)=>{ const x=8+i*28, t=x/360, y=t<.5?6+38*Math.sin(t*2*Math.PI*.55):14+12*Math.cos(t*6); return `<path d="M${x-9} ${y} h18 l-9 20z" fill="${c[i%c.length]}"/>`; }).join("")}</svg>`;
+function dressEvent(){ $("fest")?.remove(); const e=eventToday(); if(!e||e.room!==room) return; const f=document.createElement("div"); f.id="fest"; f.innerHTML=(e.night?`<div class="dusk"></div>`:"")+buntingSVG(e.c)+(calm()?"":Array.from({length:9},(_,i)=>`<span style="left:${6+i*11}%;animation-delay:-${i*1.7}s;animation-duration:${9+i%4*2}s">${e.fx[i%e.fx.length]}</span>`).join("")); $("stage").insertBefore(f,$("spots")); }
+function openEvent(){
+  const e=eventToday(), d=gday(); let n=0, good=0, prev=[]; const N=4, cast=castFor(e.room), who=()=>cast[n%cast.length];
+  const intro=root=>{ root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span>${e.s}</span><h2 class="es" lang="es">${esc(e.es)}</h2><p>${esc(e.he)}</p></div>${sayBlock(cast[0].svg,e.line[0],e.line[1],false)}<p>${N} שאלות קצרות עם המילים של היום, ומקבלים את החותמת ${e.s} לאלבום.</p><button class="pri big" id="ego">${d.ev?"לשחק שוב":"יאללה, משתתפת!"}</button><h3>אלבום החותמות</h3>${stampsHTML()}`; wireSay(root,e.line[0]); if(S.settings.autoplay) say(e.line[0],{who:cast[0].key}); root.querySelector("#ego").onclick=()=>ask(root); };
+  const ask=root=>{ if(n>=N) return end(root); const q=pickQ(prev), a=who(), audio=n%2===1&&canSpeak(); prev.push(q.t.id); let miss=0;
+    root.innerHTML=`<div class="progress"><i style="width:${100*n/N}%"></i></div><div class="say"><div class="who">${a.svg}</div><div class="txt">${audio?`<b>מה שמעת?</b><div class="row" style="margin-top:6px"><button class="pri icon" id="ehear">${SPK} להשמיע שוב</button></div>`:`<div class="muted">איך אומרים בספרדית</div><div style="font-size:24px;font-weight:700">${esc(q.t.he)}</div>`}</div></div><div class="col" style="margin-top:12px">${q.opts.map(o=>`<button class="choice wide" data-eo="${esc(o.id)}">${audio?`<span style="font-size:18px">${esc(o.he)}</span>`:`<span class="es" lang="es" dir="ltr" style="font-size:19px">${esc(o.es)}</span>`}</button>`).join("")}</div>`;
+    if(audio){ say(q.t.es,{who:a.key}); root.querySelector("#ehear").onclick=()=>say(q.t.es,{who:a.key}); }
+    root.querySelectorAll("[data-eo]").forEach(b=>b.onclick=()=>{ if(b.dataset.eo!==q.t.id){ miss++; b.classList.add("wrongx"); const w=q.opts.find(x=>x.id===b.dataset.eo); toast(`${ltr(w.es)} = ${w.he}`); return; }
+      root.querySelectorAll("[data-eo]").forEach(x=>x.disabled=true); b.classList.add("right"); meet(q.t.id); if(!miss) good++; sfx("star"); if(!audio) say(q.t.es,{who:a.key}); toast(`${ltr(q.t.es)} = ${q.t.he}`); n++; setTimeout(()=>{ if(root.contains(b)) ask(root); },1100); }); };
+  const end=root=>{ const first=!d.ev; d.ev=1; G.stamps=G.stamps||{}; G.stamps[e.id]=(G.stamps[e.id]||0)+(first?1:0); const all=!G.album&&L.events.every(x=>G.stamps[x.id]); if(all) G.album=1; saveG(); confetti(60); sfx("level"); bump("f",12);
+    root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span class="stampin">${e.s}</span><h2 class="es" lang="es">¡Bravo!</h2><p>${good} מתוך ${N} בניסיון ראשון. ${first?"החותמת באלבום!":""}</p></div>${all?`<div class="task">🏆 האלבום מלא! קיבלת 100 מטבעות.</div>`:""}${stampsHTML()}<button class="pri big" id="eok">לחזור לחגיגה</button>`; root.querySelector("#eok").onclick=()=>{ closeSheet(); doEmote("baile"); }; earn((first?8:2)+(all?100:0),root.querySelector(".stampin")); say("¡Bravo!"); };
+  openSheet(e.he, "", intro);
+}
+
+// ================= welcome: what is new today, and one small first step =================
+function startSmall(){ closeSheet(); enterRoom("teahouse"); openReview(); sess={queue:buildQueue().slice(0,5),cur:null,done:0,small:true,gained:0,streak:0}; nextCard(); }
+function openWelcome(then){
+  const k=dayKey(Date.now()); G.welcome=k; saveG(); const h=new Date().getHours(), hi=h<5||h>=20?["¡Buenas noches!","ערב טוב!"]:h<13?["¡Buen día!","בוקר טוב!"]:["¡Buenas tardes!","צהריים טובים!"];
+  const e=eventToday(), c=counts(), study=c.due+c.learning+c.newToday>0, p=lvProgress(), ga=gardenAlerts(), un=phoneUnread(), f=focusToday(); let next=null;
+  const news=[]; if(un) news.push(["phone","📱",`${un} הודעות חדשות מהחברים`]); if(ga) news.push(["garden","",ga[0]]); for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until) news.push(["obra","🔨",`רמון סיים לבנות את ${o.he}`]); }
+  if(f.theme) news.push(["focus","📌",`המילים של היום: ${f.theme}`]);
+  const go=fn=>{ next=fn; closeSheet(); };
+  openSheet("היום באי", `${sayBlock(petMini(),`${hi[0]} ¿Qué hacemos hoy?`,`${hi[1]} מה עושים היום?`,false)}
+    <button class="evt" id="wev" style="--c:${e.c[0]}"><span>${e.s}</span><b class="es" lang="es">${esc(e.es)}</b><small>${esc(e.he)}. לחיצה לוקחת אותך לשם</small></button>
+    <button class="pri big" id="wgo">${study?"להתחיל בקטן: 5 כרטיסים":"לקפוץ לחגיגה"}</button><p class="muted" style="text-align:center;margin:4px 0 12px">${study?(gday().small?"":"בערך שתי דקות, ו-5 מטבעות מתנה"):"סיימת את החזרות של היום"}</p>
+    ${lvBarHTML(p)}<p class="muted" style="margin:4px 0 10px">${p.left?`עוד ${p.left} מילים לרמה ${p.lv+1}: ${esc(lvInfo(p.lv+1).gift)}`:"🎁 מחכה לך עלייה ברמה!"}</p>
+    <div class="col">${news.map(([a,i,t])=>`<button class="choice wide" data-wn="${a}">${i} ${esc(t)}</button>`).join("")}</div>`,
+  root=>{ wireSay(root,hi[0]); root.querySelector("#wev").onclick=()=>go(()=>enterRoom(e.room)); root.querySelector("#wgo").onclick=()=>go(study?startSmall:()=>enterRoom(e.room));
+    root.querySelectorAll("[data-wn]").forEach(b=>b.onclick=()=>go({phone:()=>openPhone(),garden:()=>enterRoom("home-jardin"),obra:()=>openObras(),focus:()=>openFocus()}[b.dataset.wn])); },
+  ()=>{ if(next) next(); then&&then(!!next); });
+}
+const needWelcome = () => !!pet()&&!!L.events&&G.welcome!==dayKey(Date.now());
+
+// ================= plaza: Memotest =================
+function openMemo(){ let cards=[], open=[], done=0, moves=0, lock=false;
+  const deal=()=>{ const f=shuffle(focusItems().filter(x=>x.es.length<=20&&x.he.length<=22)), extra=shuffle(L.vocab.filter(v=>v.l<=level()&&v.es.length<=16&&S.cards[v.id+"|r"])), more=shuffle(L.vocab.filter(v=>v.l===1)), w=[]; for(const x of f.concat(extra,more)){ if(w.length>=6) break; if(!w.some(y=>y.id===x.id||y.he===x.he||y.es===x.es)) w.push(x); }
+    cards=shuffle(w.flatMap(x=>[{id:x.id,k:"es",t:x.es},{id:x.id,k:"he",t:x.he}])); open=[]; done=0; moves=0; lock=false; };
+  const draw=root=>{ root.innerHTML=`${sayBlock(ART.NPCS.coco.draw(),...(done>=6?L.memo.end:L.memo.hi),false)}<div class="memo">${cards.map((c,i)=>{ const up=open.includes(i)||c.ok; return `<button data-mc="${i}" class="${up?"up":""} ${c.ok?"ok":""}" ${c.ok?"disabled":""} aria-label="${up?esc(c.t):"קלף הפוך"}">${up?`<span ${c.k==="es"?'lang="es" class="es"':""}>${esc(c.t)}</span>`:"🍥"}</button>`; }).join("")}</div><p class="muted">זוג = מילה בספרדית והתרגום שלה · ${moves} ניסיונות</p>${done>=6?`<button class="pri big" id="magain">עוד סיבוב</button>`:""}`;
+    wireSay(root,L.memo.hi[0]); root.querySelector("#magain")?.addEventListener("click",()=>{ deal(); draw(root); });
+    root.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.mc; if(lock||open.includes(i)) return; sfx("pop"); open.push(i); const c=cards[i]; if(c.k==="es") say(c.t,{who:"coco"}); if(open.length<2) return draw(root); moves++; const [a,z]=open.map(j=>cards[j]);
+      if(a.id===z.id){ a.ok=z.ok=true; open=[]; done++; meet(a.id); draw(root); sfx("star"); if(done>=6){ const d=gday(); d.memo=(d.memo||0)+1; saveG(); bump("f",12); confetti(50); earn(d.memo<=3?6:1,root.querySelector("#magain")); setTimeout(()=>say(L.memo.end[0],{who:"coco"}),900); } }
+      else { lock=true; draw(root); setTimeout(()=>{ open=[]; lock=false; if(root.querySelector(".memo")) draw(root); },1300); } }); };
+  deal(); openSheet("Memotest: משחק הזיכרון","",root=>{ draw(root); if(S.settings.autoplay) say(L.memo.hi[0],{who:"coco"}); }); }
+
+// ================= beach: treasure hunt by directions =================
+function openTesoro(){ const T=L.tesoro, C=5; let r=0, pos=[2,2], goal, text, he, got=[], holes=[], miss=0;
+  const make=()=>{ holes=[]; miss=0; do{ goal=[Math.floor(Math.random()*C),Math.floor(Math.random()*C)]; }while(goal[0]===pos[0]&&goal[1]===pos[1]||(r<2&&goal[0]!==pos[0]&&goal[1]!==pos[1])); const p=[], q=[], dx=goal[0]-pos[0], dy=goal[1]-pos[1]; if(dx){ const d=dx>0?"r":"l"; p.push(T.step[d](T.n[Math.abs(dx)])); q.push(Math.abs(dx)+" "+T.he[d]); } if(dy){ const d=dy>0?"d":"u"; p.push(T.step[d](T.n[Math.abs(dy)])); q.push(Math.abs(dy)+" "+T.he[d]); } if(Math.random()<.5){ p.reverse(); q.reverse(); } text=p.join(" y ").replace(/^./,c=>c.toUpperCase())+"."; he=q.join(" ו-"); };
+  const draw=root=>{ if(r>=5){ const d=gday(); d.tes=(d.tes||0)+1; saveG(); bump("f",12); confetti(50); sfx("level"); root.innerHTML=`${sayBlock(ART.NPCS.quique.draw(),"¡Encontraste todos los tesoros!","מצאת את כל האוצרות!",false)}<p style="font-size:40px;text-align:center;margin:10px">${got.join(" ")}</p><button class="pri big" id="tagain">עוד ציד אוצרות</button>`; wireSay(root,""); say("¡Encontraste todos los tesoros!",{who:"quique"}); earn(d.tes<=3?8:1,root.querySelector("#tagain")); root.querySelector("#tagain").onclick=()=>{ r=0; got=[]; make(); draw(root); say(text,{who:"quique"}); }; return; }
+    root.innerHTML=`<div class="progress"><i style="width:${r*20}%"></i></div>${sayBlock(ART.NPCS.quique.draw(),text,he,S.settings.listenFirst&&canSpeak())}<p class="muted">סופרים צעדים מ${esc(pet().name)}, ולוחצים על המקום לחפור. ${got.join(" ")}</p><div class="arena" dir="ltr">${Array.from({length:C*C},(_,i)=>{ const x=i%C, y=Math.floor(i/C), me=x===pos[0]&&y===pos[1]; return `<button data-tx="${x}" data-ty="${y}" ${me?"disabled":""} aria-label="שורה ${y+1} עמודה ${x+1}">${me?petMini():holes.includes(i)?`<span class="hole"></span>`:""}</button>`; }).join("")}</div>`;
+    wireSay(root,text); root.querySelectorAll("[data-tx]").forEach(b=>b.onclick=()=>{ const x=+b.dataset.tx,y=+b.dataset.ty; if(x===goal[0]&&y===goal[1]){ const l=T.loot[r]; got.push(l); sfx("star"); b.innerHTML=`<span class="loot">${l}</span>`; say(rnd(T.ok),{who:"quique"}); pos=goal; r++; root.querySelectorAll("[data-tx]").forEach(z=>z.disabled=true); setTimeout(()=>{ if(!root.contains(b)) return; if(r<5) make(); draw(root); if(r<5) say(text,{who:"quique"}); },1300); }
+      else { miss++; holes.push(y*C+x); draw(root); toast(T.no[1]); say(miss>1?text:T.no[0]+" "+text,{who:"quique",rate:miss>1?.8:undefined}); if(miss>1) root.querySelector(".say [data-tr]")?.click(); } }); };
+  make(); openSheet("ציד אוצרות","",root=>{ draw(root); say(T.hi[0]+" "+text,{who:"quique"}); }); }
+
 // ================= nav & boot =================
 $("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const n=b.dataset.n; if(n==="dict") openDict(); else enterRoom(n); });
-$("gear").onclick=openSettings; $("phone").onclick=()=>openPhone(); $("focus").onclick=()=>openFocus();
+$("lvbar").onclick=openLevels; $("gear").onclick=openSettings; $("phone").onclick=()=>openPhone(); $("focus").onclick=()=>openFocus();
 function saveHot(){ }
 window.claude?.hot?.snapshot?.(()=>({room, chat:{scene:chat.scene,msgs:chat.msgs,autoSpeak:chat.autoSpeak}}));
 setInterval(()=>{ decay(); renderHud(); drawPet(); }, 60e3);
 function start(d){
   if(d&&d.chat) chat={...chat,...d.chat,busy:false};
   decay(); const nm=phoneDaily(); questsTick(); renderHud();
-  if(nm) setTimeout(()=>toast("📱 "+nm+" הודעות חדשות בטלפון"),1500);
+  const hello=needWelcome();
+  if(!hello){ if(nm) setTimeout(()=>toast("📱 "+nm+" הודעות חדשות בטלפון"),1500);
   const ga=gardenAlerts(); if(ga) setTimeout(()=>toast(ga[0]),4200);
-  for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until){ setTimeout(()=>toast("🔨 רמון סיים לבנות את "+o.he+"! לכי לראות"),6500); break; } }
-  if(!pet()){ enterRoom("map",true); openCreator(true); } else { enterRoom(d&&d.room||"home", true); }
+  for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until){ setTimeout(()=>toast("🔨 רמון סיים לבנות את "+o.he+"! לכי לראות"),6500); break; } } }
+  if(!pet()){ enterRoom("map",true); openCreator(true); } else { enterRoom(d&&d.room||"home", true); greetDay(); }
   G.last=Date.now(); saveG(); initCaps(); initCloud();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
-window.__mm={toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
+function greetDay(){ if(needWelcome()) setTimeout(()=>{ if(!$("sheet").classList.contains("on")&&needWelcome()) openWelcome(went=>{ if(!went) levelCheck(); }); },500); else setTimeout(levelCheck,1200); }
+function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(needWelcome()&&!$("sheet").classList.contains("on")) greetDay(); else if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
+window.__mm={levelCheck,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
 }

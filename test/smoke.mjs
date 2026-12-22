@@ -36,6 +36,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), calls = (pl, m) => p.ev
 const shot = n => p.screenshot({ path: `test/shots/${n}.png` });
 await p.goto(url); await sleep(800); await shot("1-creator");
 await p.click("#done"); await sleep(1500); await shot("2-home");
+await p.evaluate(() => __mm.closeSheet());
 assert(await p.evaluate(() => !!__mm.G().pets.es), "pet created");
 await p.evaluate(() => { __mm.openSettings(); document.querySelector("#s-test").click(); }); await sleep(200);
 let sp = await calls("TextToSpeech", "speak"); assert(sp.length, "spoke"); assert.equal(sp.at(-1)[2].voice, 1, "latin american voice, original index");
@@ -60,6 +61,11 @@ await p.evaluate(() => MM.hidden()); await sleep(300); const pend = await p.eval
 assert((await calls("Filesystem", "writeFile")).length, "auto backup");
 // back button
 await p.evaluate(() => { __mm.closeSheet(); __mm.enterRoom("map"); }); await sleep(300); await p.evaluate(() => __emit("App", "backButton", {})); await sleep(300); assert.equal(await p.evaluate(() => __mm.room()), "home");
+// levels: only words with a long interval count, the gift opens the plaza, the level never drops
+const lv = await p.evaluate(() => { const S = __mm.S(), v = LANGS.es.vocab, D = 864e5, now = Date.now(); const put = (n, ivl) => v.slice(0, n).forEach(x => { S.cards[x.id + "|r"] = { ivl, due: now + ivl * D, reps: 3, last: now }; });
+  put(30, 3); __mm.levelCheck(); const a = __mm.playerLv(); put(10, 8); __mm.levelCheck(); return [a, __mm.playerLv(), __mm.partyOpen()]; });
+assert.deepEqual(lv, [1, 2, true]); await sleep(300); await p.click("#lvopen"); await sleep(700); await shot("9-level-gift"); await p.click("#lvgo"); await sleep(400); assert.equal(await p.evaluate(() => __mm.room()), "plaza"); assert(await p.evaluate(() => __mm.actors().length >= 2), "islanders"); await shot("10-plaza");
+assert.equal(await p.evaluate(() => { for (const k in __mm.S().cards) __mm.S().cards[k].ivl = 1; __mm.levelCheck(); return __mm.playerLv(); }), 2);
 // packs + update check
 await p.evaluate(() => { __mm.closeSheet(); return MM.checkOnline(true); }); await p.reload(); await sleep(800);
 assert(await p.evaluate(() => LANGS.es.vocab.some(v => v.es === "la palabrita bnueva"))); assert.equal(await p.evaluate(() => LANGS.es.vocab.filter(v => v.es === "hola").length), 1);
