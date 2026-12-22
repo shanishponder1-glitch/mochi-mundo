@@ -782,24 +782,30 @@ const fixHTML=m=>m.fixing?`<div class="fix muted">בודקת את המשפט ש�
 let chat={scene:"pet", msgs:[], busy:false, autoSpeak:true};
 function chatScenes(){ const p=pet(); return [{id:"pet",he:"עם "+(p?.name||"הדמות שלי"),who:p?.name||"Sushimon",npc:null,p:`Sos ${p?.name||"un Sushimon"}, la mascota de la aprendiz: un pequeño ${p?.base||"sushi"} muy tierno, juguetón y curioso, que vive en una isla japonesa pero habla castellano rioplatense. Le hablás con cariño, le preguntás por su día y le contás tus pequeñas aventuras en la isla (el ramen de Kenji, el estanque, el templo).`},
   ].concat(Object.entries(L.people).map(([n,P])=>({id:"p-"+n,he:P.he,who:ART.NPCS[n].name,npc:n,p:P.p+` Vivís en una isla japonesa donde todos hablan castellano rioplatense. Tu amistad con la aprendiz: ${hearts(n)}/10 corazones${hearts(n)>=5?" (son muy amigas, hablale con confianza)":""}.`+(G.chatmem?.[n]?.length?"\nLo que charlaron la última vez:\n"+G.chatmem[n].join("\n"):"")}))).concat(L.chats.map(s=>({...s,npc:null}))); }
-function newChat(){ chat.msgs=[]; chat.busy=false; chat.err=""; }
+function newChat(tema){ chat.msgs=[]; chat.busy=false; chat.err=""; chat.tema=tema||null; }
+// Topic of a chat: fits today's words, and is not one of the last ones used
+function temaFor(key){ const now=Date.now(), used=G.temas=G.temas||{}, W=focusItems(); const best=L.temas.map(t=>[W.filter(w=>t.t.includes(w.t)).length*.4-(used[t.id]?Math.max(0,20-(now-used[t.id])/HOURMS):0)+Math.random()*4,t]).sort((a,b)=>b[0]-a[0])[0][1]; used[best.id]=now; saveG(); return best; }
+const HOURMS=36e5;
 // On the phone the first line is ready in the app, so a chat always starts at once.
-function openLine(sc){ const pool=L.openers; let i=Math.floor(Math.random()*pool.length); if(i===chat.lastOpen) i=(i+1)%pool.length; chat.lastOpen=i;
-  const [es,he,words]=pool[i]; chat.msgs.push({role:"assistant",text:es,he,words:words.map(([a,b])=>({es:a,he:b}))}); if(chat.autoSpeak) say(es,{who:sc.npc||(sc.id==="pet"?"pet":null)}); }
+function openLine(sc){ const [es,he]=sc.o||chat.tema.o; chat.msgs.push({role:"assistant",text:es,he,words:[]}); if(chat.autoSpeak) say(es,{who:sc.npc||(sc.id==="pet"?"pet":null)}); }
 const CHAT_ERR={rate_limited:"המכסה החינמית של Google נגמרה לרגע. כדאי לחכות דקה.",network:"אין כרגע חיבור לאינטרנט.",bad_key:"Google לא מקבלת את המפתח. אפשר להחליף אותו בהגדרות.",slow:"Google עונה לאט עכשיו."};
 function openChat(){
   const draw=root=>{
     const scs=chatScenes(); const sc=scs.find(s=>s.id===chat.scene)||scs[0];
     if(!sample){ drawGuided(root, sc, scs, draw); return; }
+    if(!sc.o&&!chat.tema) chat.tema=temaFor();
     if(window.MM&&!chat.msgs.length&&!chat.busy) openLine(sc);
-    root.innerHTML=`${sc.npc?`<div class="row" style="margin-bottom:8px"><div style="width:56px">${ART.NPCS[sc.npc].draw()}</div><b class="es" lang="es">${esc(sc.who)}</b><span style="color:var(--pinkd)">${"♥".repeat(hearts(sc.npc))}</span></div>`:""}<div class="chips">${scs.map(s=>`<button aria-pressed="${s.id===sc.id}" data-sc="${s.id}">${esc(s.he)}</button>`).join("")}</div>
+    root.innerHTML=`${sc.npc?`<div class="row" style="margin-bottom:8px"><div style="width:56px">${ART.NPCS[sc.npc].draw()}</div><b class="es" lang="es">${esc(sc.who)}</b><span style="color:var(--pinkd)">${"♥".repeat(hearts(sc.npc))}</span></div>`:""}<div class="chips row1">${scs.map(s=>`<button aria-pressed="${s.id===sc.id}" data-sc="${s.id}">${esc(s.he)}</button>`).join("")}</div>
      <p class="muted">אפשר לכתוב או לדבר, גם לערבב עברית כשחסרה מילה. התיקונים יופיעו בעברית. כל הודעה = מטבע (עד 20 ביום).</p>
+     ${sc.o?"":`<div class="row" style="margin-bottom:8px"><span>💬 הנושא: <b>${esc(chat.tema.he)}</b></span><button class="ghost" id="ctema" style="padding:4px 10px;min-height:36px;font-size:14px">🔄 נושא אחר</button></div>`}
      <div class="chat" id="log">${chat.msgs.length?"":`<button class="pri" id="begin">להתחיל שיחה</button>`}${chat.msgs.map((m,i)=>m.role==="user"
       ?`<div class="msg me"><div lang="es" dir="auto">${esc(m.text)}</div><div data-fix="${i}">${fixHTML(m)}</div></div>`
       :`<div class="msg them"><div class="who" lang="es">${esc(sc.who)}</div><div lang="es" dir="ltr">${esc(m.text)}</div><div class="tr">${esc(m.he||"")}</div><div class="row" style="margin-top:4px">${canSpeak()?`<button class="ghost icon" data-say="${i}" style="padding:2px 8px;min-height:36px">${SPK}</button>`:""}<button class="ghost" data-tr="${i}" style="padding:2px 10px;min-height:36px;font-size:14px">תרגום</button></div>${(m.words||[]).length?`<div class="chips" style="margin-top:4px">${m.words.map((w,j)=>`<button data-w="${i}:${j}"><bdi lang="es" dir="ltr">${esc(w.es)}</bdi> · ${esc(w.he)} +</button>`).join("")}</div>`:""}</div>`).join("")}${chat.busy?`<div class="msg them"><div class="muted">…</div></div>`:""}${chat.err&&!chat.busy?`<div class="fix">${esc(chat.err)} <button class="pri" id="cretry" style="margin-top:6px">לנסות שוב</button></div>`:""}</div>
      <div class="composer">${canListen()?`<button class="icon" id="cmic" aria-label="לדבר">${MIC}</button>`:""}<input id="cin" lang="es" dir="auto" placeholder="Escribí acá…" autocomplete="off"><button class="pri" id="csend">שלח</button></div>
      <div class="row"><label class="row muted"><input type="checkbox" id="cauto" ${chat.autoSpeak?"checked":""} style="min-height:auto;width:20px;height:20px"> להקריא תשובות</label><button class="ghost" id="creset">שיחה חדשה</button></div>`;
+    root.querySelector('[data-sc][aria-pressed="true"]')?.scrollIntoView({block:"nearest",inline:"center"});
     root.querySelectorAll("[data-sc]").forEach(b=>b.onclick=()=>{ chat.scene=b.dataset.sc; newChat(); draw(root); });
+    root.querySelector("#ctema")?.addEventListener("click",()=>{ newChat(temaFor()); draw(root); });
     root.querySelector("#cretry")?.addEventListener("click",()=>turn(null,root,draw));
     root.querySelector("#begin")?.addEventListener("click",()=>turn(null,root,draw));
     root.querySelectorAll("[data-say]").forEach(b=>b.onclick=()=>say(chat.msgs[+b.dataset.say].text,{who:sc.npc||(sc.id==="pet"?"pet":null)}));
@@ -820,7 +826,7 @@ let guided=null;
 function drawGuided(root, sc, scs, draw){
   const pool=L.phone.pregunta; if(!guided||guided.sc!==sc.id) guided={sc:sc.id, i:Math.floor(Math.random()*pool.length), done:null};
   const g=guided, q=pool[g.i], who=sc.npc||(sc.id==="pet"?"pet":null), svg=sc.npc?ART.NPCS[sc.npc].draw():sc.id==="pet"?petMini():ART.NPCS.kitsune.draw();
-  root.innerHTML=`<div class="chips">${scs.map(s=>`<button aria-pressed="${s.id===sc.id}" data-sc="${s.id}">${esc(s.he)}</button>`).join("")}</div>
+  root.innerHTML=`<div class="chips row1">${scs.map(s=>`<button aria-pressed="${s.id===sc.id}" data-sc="${s.id}">${esc(s.he)}</button>`).join("")}</div>
    ${sayBlock(svg,q.es,q.he,false)}
    ${g.done?`<div class="chat"><div class="msg me"><div lang="es" dir="auto">${esc(g.done.text)}</div>${g.done.r.better?`<div class="fix"><span class="muted">דוגמה לתשובה:</span> <b lang="es" dir="ltr">${esc(g.done.r.better)}</b></div>`:""}</div><div class="msg them open"><div class="who" lang="es">${esc(sc.who)}</div><div lang="es" dir="ltr">${esc(g.done.r.reply)}</div><div class="tr">${esc(g.done.r.he)}</div></div></div><button class="pri big" id="gnext">שאלה נוספת</button>`
    :`<p class="muted">${esc(q.hint)}</p><div class="composer">${canListen()?`<button class="icon" id="gmic" aria-label="לדבר">${MIC}</button>`:""}<input id="gin" lang="es" dir="auto" placeholder="Escribí acá…" autocomplete="off"><button class="pri" id="gsend">שלח</button></div>`}
@@ -846,6 +852,7 @@ async function turn(userText, root, draw){
   const prompt=`${sc.p}
 La aprendiz habla hebreo, nivel intermedio-bajo (conversación simple), y quiere entender a la familia argentina de su novio.
 Reglas: Hablá como una persona real de Argentina en una charla cotidiana: frases simples, lógicas y con sentido en el contexto. Nada de fantasía, exageraciones absurdas ni cosas imposibles (no tenés cien años, no volaste a la luna, no hacés magia). Si contás una anécdota, que sea realista y corta. Castellano rioplatense natural e informal con voseo (vos tenés, vos sabés; "che", "dale", "re" con moderación). 1 a 3 oraciones cortas por turno y casi siempre terminá con una pregunta. Si ella escribe en hebreo, entendé y usá la palabra en castellano.
+${sc.o?"Quedate en esta situación y hacela avanzar: que pasen cosas nuevas, no repitas preguntas.":`Tema de esta charla: ${chat.tema.es}. Hablá de eso, con detalles concretos, y seguí lo que ella cuente. No repitas el tema de la última vez.`}${/asado|abuela|cena/.test(sc.id)?"":" No saques el tema del asado, de la abuela ni de la comida de los viernes, salvo que ella lo nombre."}
 Palabras del día (usá varias de estas, son lo que está aprendiendo HOY): ${focusEsList().join(" | ")}
 Otras palabras que ya vio: ${known.join(" | ")||"(recién empieza)"}
 ${weak.length?"Le cuestan estas, usalas si podés: "+weak.join(" | "):""}
@@ -1369,19 +1376,39 @@ Respondé SOLO JSON, en este orden: {"better":"","fix":"","reply":"tu respuesta,
     catch(e){ if(e&&e.code==="not_granted") sample=null; } }
   return {fix:"", better:norm(model||"")===norm(text)?"":(model||""), reply:"¡Qué bueno! Gracias por contarme.", he:"איזה יופי! תודה שסיפרת."};
 }
-function radioToday(off){ const pool=L.radio, d=Math.floor(dayStart(Date.now())/DAY); return [0,1,2].map(j=>pool[(d*3+j+(off||0))%pool.length]); }
+// What fits today: most words from today's set first, then its topics; what was heard lately waits its turn.
+function fitScore(text,tags){ const t=" "+norm(text)+" ", W=focusItems(); let s=0; for(const w of W){ const k=norm(w.es).replace(/^(el|la|los|las) /,""); if(k.length>2&&t.includes(" "+k)) s+=2; if(tags.includes(w.t)) s+=.5; } return s; }
+function pickToday(kind,pool,n){ const day=dayKey(Date.now()), D=G.listenDay=G.listenDay||{}, last=G.listenLast=G.listenLast||{};
+  if(D[kind]?.day!==day||!D[kind].ids.every(id=>pool.some(x=>x.id===id))){ const now=Date.now(), score=x=>fitScore(x.lines.map(l=>l[1]).join(" "),x.t||[])-(last[x.id]?Math.max(0,40-(now-last[x.id])/DAY*2):0)+Math.random();
+    const ids=pool.map(x=>[score(x),x.id]).sort((a,b)=>b[0]-a[0]).slice(0,n).map(x=>x[1]); ids.forEach(id=>last[id]=now); D[kind]={day,ids}; saveG(); }
+  return D[kind].ids.map(id=>pool.find(x=>x.id===id)); }
+const LISTEN={radio:{n:3,pool:()=>L.radio},tv:{n:3,pool:()=>L.tv},ronda:{n:4,pool:()=>L.ronda}};
+// A fresh programme written around today's words, once a day for radio and once for TV (only with free chat on)
+async function wordShow(kind){ const day=dayKey(Date.now()), all=G.wordShow=G.wordShow||{}, tema=temaFor("show_"+kind), words=focusEsList();
+  const r=await sample.json(`Escribí ${kind==="tv"?"una escena corta de un programa de televisión argentino (serie, comedia, documental o concurso)":"un programa corto de una radio argentina (entrevista, noticias, consejos o un oyente que llama)"} para una estudiante de castellano, nivel conversación simple.
+Tema: ${tema.es}. Castellano rioplatense natural, con voseo. Realista, con una situación concreta y un final con gracia. Nada de asados, ni de la abuela, ni de la comida de los viernes.
+Usá al menos 5 de estas palabras, con naturalidad: ${words.join(" | ")}
+6 a 8 líneas de una oración corta cada una. Personajes posibles: loc (${kind==="tv"?"narrador":"locutor"}), ${Object.keys(L.people).join(", ")}.
+Respondé SOLO JSON: {"es":"título","he":"título en hebreo","lines":[["loc","castellano","traducción al hebreo"]],"qs":[{"q":"pregunta de comprensión en hebreo","opts":["respuesta correcta en hebreo","incorrecta","incorrecta"]}]} (2 preguntas; la primera opción es la correcta)`,{modelTier:"default",cache:false});
+  const lines=(Array.isArray(r.lines)?r.lines:[]).filter(l=>Array.isArray(l)&&l[1]&&l[2]).map(l=>[L.people[l[0]]?l[0]:"loc",String(l[1]),String(l[2])]).slice(0,10);
+  const qs=(Array.isArray(r.qs)?r.qs:[]).filter(q=>q&&q.q&&Array.isArray(q.opts)&&q.opts.length>=3).slice(0,3).map(q=>({q:String(q.q),opts:q.opts.slice(0,3).map(String)}));
+  if(lines.length<4||!qs.length) throw {code:"bad_answer"}; const x={id:"w_"+kind+"_"+day,es:String(r.es||"Tus palabras"),he:String(r.he||""),t:[],lines,qs};
+  for(const k in G.listen) if(k.startsWith("w_"+kind)&&k!==x.id) delete G.listen[k]; all[kind]={day,x}; saveG(); return x; }
 function openListen(kind){
   G.listen=G.listen||{}; let cur=null, tok=null, rate=S.settings.rate||1;
-  const list = () => kind==="radio" ? radioToday() : kind==="tv" ? radioToday(5) : L.ronda;
-  const ava = w => w==="loc" ? EXTRA_IC.radio : ART.NPCS[w].draw();
-  const nm = w => w==="loc" ? "Radio Che" : ART.NPCS[w].name;
+  const mine = () => { const w=G.wordShow?.[kind]; return w&&w.day===dayKey(Date.now())?w.x:null; };
+  const list = () => (mine()?[mine()]:[]).concat(pickToday(kind,LISTEN[kind].pool(),LISTEN[kind].n));
+  const ava = w => w==="loc" ? (kind==="tv"&&ART.ITEMS.tele||EXTRA_IC.radio) : ART.NPCS[w].draw();
+  const nm = w => w==="loc" ? (kind==="tv"?"La tele":"Radio Che") : ART.NPCS[w].name;
   const draw=root=>{
     if(!cur){
       root.innerHTML=kind!=="ronda"
-        ?`${sayBlock(EXTRA_IC.radio,"¡Estás escuchando Radio Che, la radio de la isla!","את מאזינה לרדיו צ'ה, הרדיו של האי!",false)}<p class="muted">ספרדית ארגנטינאית טבעית, בלי טקסט. מקשיבים (כמה פעמים שצריך), עונים על שאלות, ורק אחר כך מציצים בתמליל. כל יום 3 תוכניות חדשות.</p>`
+        ?`${kind==="tv"?sayBlock(ART.ITEMS.tele||EXTRA_IC.radio,"¡Prendé la tele! Hoy hay de todo.","תדליקי את הטלוויזיה! היום יש מהכול.",false):sayBlock(EXTRA_IC.radio,"¡Estás escuchando Radio Che, la radio de la isla!","את מאזינה לרדיו צ'ה, הרדיו של האי!",false)}<p class="muted">ספרדית ארגנטינאית טבעית, בלי טקסט. מקשיבים (כמה פעמים שצריך), עונים על שאלות, ורק אחר כך מציצים בתמליל. כל יום 3 תוכניות אחרות, לפי המילים שלך.</p>${sample&&!mine()?`<button class="pri big" id="lword">✨ תוכנית חדשה עם המילים של היום</button>`:""}`
         :`${sayBlock(ART.NPCS.panda.draw(),"¡Hola! Sentate, que la ronda recién empieza.","היי! שבי, הסבב רק מתחיל.",false)}<p class="muted">התושבים יושבים לשתות מאטה ומדברים ביניהם בקצב רגיל. מקשיבים, עונים על שאלות, ובסוף מישהו שואל אותך משהו.</p>`;
-      root.innerHTML+=`<div class="col">${list().map(x=>{ const st=G.listen[x.id]; const done=st&&st.q&&st.q.length===x.qs.length; return `<button class="qcard" data-li="${x.id}" style="text-align:start"><b lang="es">${done?"✓ ":"🎧 "}${esc(x.es)}</b><small class="muted">${esc(x.he)} · ${x.lines.length} משפטים${done?` · ${st.q.filter(a=>a===0).length}/${x.qs.length} נכון`:""}</small></button>`; }).join("")}</div>`;
+      root.innerHTML+=`<div class="col">${list().map(x=>{ const st=G.listen[x.id]; const done=st&&st.q&&st.q.length===x.qs.length; return `<button class="qcard" data-li="${x.id}" style="text-align:start"><b lang="es">${done?"✓ ":"🎧 "}<bdi>${esc(x.es)}</bdi></b><small class="muted">${esc(x.he)} · ${x.lines.length} משפטים${done?` · ${st.q.filter(a=>a===0).length}/${x.qs.length} נכון`:""}</small></button>`; }).join("")}</div>`;
       wireSay(root,"");
+      root.querySelector("#lword")?.addEventListener("click",async e=>{ const b=e.currentTarget; b.disabled=true; b.textContent="כותבים לך תוכנית…"; let x=null; try{ x=await wordShow(kind); }catch(er){ toast(CHAT_ERR[er?.code]||"זה לא הצליח הפעם. אפשר לנסות שוב"); }
+        if(!b.isConnected||cur) return; if(x) cur=x; draw(root); });
       root.querySelectorAll("[data-li]").forEach(b=>b.onclick=()=>{ cur=list().find(x=>x.id===b.dataset.li); draw(root); });
       return;
     }
@@ -1549,94 +1576,118 @@ const pickN=(a,n,not)=>shuffle(a.filter(x=>x!==not)).slice(0,n);
 // ================= instruments and songs =================
 const C4=261.63, hzC=n=>C4*Math.pow(2,n/12);
 function songOut(){ if(!SND.song){ SND.song=SND.ctx.createGain(); SND.song.gain.value=.9; SND.song.connect(SND.out); } return SND.song; }
-function songStop(){ SND.tok=(SND.tok||0)+1; if(SND.song){ const g=SND.song; SND.song=null; g.gain.cancelScheduledValues(SND.ctx.currentTime); g.gain.setTargetAtTime(0,SND.ctx.currentTime,.05); setTimeout(()=>g.disconnect(),500); } }
-function reed(f,t,dur,vol,dest){ const c=SND.ctx, g=c.createGain(), lp=c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=1500; g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(vol,t+.05); g.gain.setValueAtTime(vol,t+Math.max(.06,dur-.08)); g.gain.linearRampToValueAtTime(.0001,t+dur); g.connect(lp); lp.connect(dest); for(const d of [-4,5]){ const o=c.createOscillator(); o.type="sawtooth"; o.frequency.value=f; o.detune.value=d; o.connect(g); o.start(t); o.stop(t+dur+.05); } }
+function songStop(){ SND.tok=(SND.tok||0)+1; if(SND.song){ const g=SND.song, S0=SND.srcs||[]; SND.song=null; SND.srcs=[]; g.gain.cancelScheduledValues(SND.ctx.currentTime); g.gain.setTargetAtTime(0,SND.ctx.currentTime,.05); setTimeout(()=>{ S0.forEach(n=>{ try{ n.stop(); }catch(e){} }); g.disconnect(); },400); } }
 function pluck(f,t,vol,dest,len=1.3){ tone(f,t,len,vol,"triangle",dest); tone(f*2,t,len*.5,vol*.35,"sine",dest); }
-function strum(ch,t,inst,dest,len){ const n=L.acordes[ch]; if(inst==="bandoneon"){ n.forEach(x=>reed(hzC(x-12),t,len||.7,.035,dest)); return; } [n[0]-24,n[0]-12,n[1]-12,n[2]-12,n[0],n[1]].forEach((x,i)=>pluck(hzC(x),t+i*.022,.1,dest,len)); }
-// one line of a song: bass and chords in its style, and the tune on top. returns its length in seconds
-function schedLine(s,li,t,out,tune=true){
-  const l=s.lines[li], b=s.bt, pb=s.per; l.ch.forEach((c,i)=>{ const n=L.acordes[c], t0=t+i*pb*b, root=hzC(n[0]-24), ch=(at,v,len)=>n.forEach(x=>tone(hzC(x-12),t0+at*b,len*b,v,"triangle",out));
-    if(s.st==="vals"){ tone(root,t0,b*1.1,.2,"triangle",out); ch(1,.045,.7); ch(2,.045,.7); }
-    else if(s.st==="tango"){ tone(root,t0,b*.5,.2,"triangle",out); ch(0,.05,.35); tone(hzC(n[2]-24),t0+b,b*.5,.16,"triangle",out); ch(1,.05,.35); }
-    else if(s.st==="cumbia"){ tone(root,t0,b*.9,.22,"triangle",out); ch(.5,.05,.3); ch(1.5,.05,.3); tone(hzC(n[2]-24),t0+b*1.5,b*.4,.14,"triangle",out); [0,.5,.75,1,1.5,1.75].forEach(x=>tone(5200,t0+x*b,.03,.018,"square",out)); }
-    else [0,2,1,2].forEach((k,j)=>pluck(hzC(n[k]-12),t0+j*b*pb/4,.07,out,b*1.5)); });
-  if(tune){ let at=0; for(const [n,d] of l.mel){ if(n!==null){ if(s.st==="tango") reed(hzC(n),t+at*b,d*b*.95,.05,out); else { tone(hzC(n),t+at*b,d*b*1.15,.15,"triangle",out); tone(hzC(n+12),t+at*b,d*b*.6,.035,"sine",out); } } at+=d; } }
-  return pb*4*b; }
-async function playSong(s,{voice=true,onLine,from=0}={}){
-  recStop(); songStop(); sndInit(); const tok=SND.tok, live=()=>tok===SND.tok; await wait(60);
-  for(let i=from;i<4;i++){ if(!live()) return false; onLine?.(i); let ms=s.per*4*s.bt*1000; const c=SND.ctx, t0=Date.now(); if(c&&c.state==="running"&&soundOn()) ms=schedLine(s,i,c.currentTime+.1,songOut())*1000;
-    if(voice){ await wait(150); if(!live()) return false; await Promise.race([say(s.lines[i].es,{rate:.88,who:"kitsune"}),wait(9000)]); } await wait(Math.max(0,ms-(Date.now()-t0))); }
-  return live(); }
+// Real audio: files under audio/ (see musica.js). Only the last few stay decoded, they are big.
+const BUFS=new Map();
+async function audioBuf(f){ sndInit(); if(!SND.ctx) return null; let b=BUFS.get(f); if(!b){ b=fetch("audio/"+f+".mp3").then(r=>{ if(!r.ok) throw r.status; return r.arrayBuffer(); }).then(a=>SND.ctx.decodeAudioData(a)); b.catch(()=>BUFS.delete(f)); } BUFS.delete(f); BUFS.set(f,b); while(BUFS.size>6) BUFS.delete(BUFS.keys().next().value); try{ return await b; }catch(e){ return null; } }
+const canPlay=()=>SND.ctx&&SND.ctx.state==="running"&&soundOn();
+// plays seconds a..b of a file with soft edges; returns its start time on the audio clock
+function slice(buf,a,b,loop){ const c=SND.ctx, n=c.createBufferSource(), g=c.createGain(), t=c.currentTime+.03; n.buffer=buf; n.connect(g); g.connect(songOut()); g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(1,t+.02); if(loop){ n.loop=true; n.start(t); } else { g.gain.setValueAtTime(1,t+Math.max(.03,b-a)); g.gain.linearRampToValueAtTime(.0001,t+b-a+.18); n.start(t,a,b-a+.2); } (SND.srcs=SND.srcs||[]).push(n); return t-a; }
+const songFile=(s,inst)=>s.kind==="disco"?s.id:s.id+(inst==="bandoneon"?"-b":"-g");
+const ACORDES=["Do","Rem","Mim","Fa","Sol","Lam"];
+async function strum(ch,inst){ const b=await audioBuf(inst==="bandoneon"?"acordes-b":"acordes-g"); if(b&&canPlay()){ const i=ACORDES.indexOf(ch)*3; slice(b,i,i+2.6); } }
+// which of today's words are in a text, and the songs with most of them first (the ones heard lately wait)
+const wordKey=w=>norm(w.es).replace(/^(el|la|los|las|un|una) /,"").replace(/[^a-zñ ]/g,"").trim();
+function todayIn(text){ const t=" "+norm(text).replace(/[^a-zñ ]/g," ").replace(/ +/g," ")+" "; return focusItems().filter(w=>{ const k=wordKey(w); return k.length>2&&(t.includes(" "+k+" ")||t.includes(" "+k+"s ")||t.includes(" "+k+"es ")); }); }
+const songText=s=>s.lines.map(l=>l.es).join(" ");
+function songRank(P){ const L0=G.songLast=G.songLast||{}, now=Date.now(); return P.map(s=>[todayIn(songText(s)).length*3+fitScore("",s.tags||[])*.4-(L0[s.id]?Math.max(0,4-(now-L0[s.id])/DAY):0)+Math.random()*.5,s]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]); }
+const songHeard=s=>{ (G.songLast=G.songLast||{})[s.id]=Date.now(); saveG(); };
+// a line with today's words marked; its pieces can light up while the song plays
+function lineHTML(l){ const W=todayIn(l.es).map(wordKey), m=t=>t.split(" ").map(w=>{ const b=norm(w).replace(/[^a-zñ]/g,""); return W.some(k=>b&&(k===b||k+"s"===b||k+"es"===b))?`<u class="hoy">${esc(w)}</u>`:esc(w); }).join(" ");
+  return (l.p||[l.es]).map((x,i,p)=>`<span data-pc="${i}">${m(x)}</span>${i<p.length-1&&!L.cutWord(x,p[i+1])?" ":""}`).join(""); }
+const songBy=s=>`<p class="muted songby"><bdi lang="es">${esc(s.by)}</bdi>. ${esc(s.byHe)}</p>`;
+// a song, or lines from..to of it. onPos(line, piece) follows the music. Without sound the lines are read aloud.
+async function playSong(s,{inst,onPos,from=0,to=s.lines.length-1}={}){
+  recStop(); songStop(); const tok=SND.tok, live=()=>tok===SND.tok, b=soundOn()?await audioBuf(songFile(s,inst)):null; if(!live()) return false; songHeard(s);
+  if(!b||!canPlay()){ for(let i=from;i<=to;i++){ if(!live()) return false; onPos?.(i,-1); await Promise.race([say(s.lines[i].es,{rate:.88,who:"kitsune"}),wait(9000)]); await wait(250); } return live(); }
+  const end=to===s.lines.length-1?b.duration:s.lines[to].t[1], t0=slice(b,from?s.lines[from].t[0]:0,end); let li=-1, pi=-1;
+  for(;;){ await wait(70); if(!live()) return false; const at=SND.ctx.currentTime-t0; if(at>=end) return true; let i=from; while(i<to&&at>=s.lines[i+1].t[0]-.05) i++; const P=s.lines[i].pt; let j=-1; if(P) for(j=0;j<P.length-1&&at>=P[j+1][0]-.04;) j++; if(at>s.lines[i].t[1]+.3) j=-1; if(i!==li||j!==pi){ li=i; pi=j; onPos?.(i,j); } } }
 // keep a record playing while walking around the room
-function recStart(s){ songStop(); sndInit(); SND.rec=s; SND.recI=0; SND.recEnd=Date.now()+90e3; if(SND.ctx) SND.next=SND.ctx.currentTime+.2; act($("pet"),"dance",9000); }
+async function recStart(s,inst){ songStop(); const tok=SND.tok, b=await audioBuf(songFile(s,inst)); if(!b||tok!==SND.tok||!canPlay()) return; songHeard(s); SND.rec=s; SND.recI=-1; SND.recLen=b.duration; SND.recT0=slice(b,0,b.duration,true); SND.recEnd=Date.now()+Math.max(90,Math.min(200,b.duration*2))*1000; act($("pet"),"dance",9000); }
 function recStop(){ if(SND.rec){ SND.rec=null; songStop(); } }
-function recNote(){ if(lifePaused()) return; const el=$("spots").querySelector('[data-fx="tocadiscos"],[data-fx="bandoneon"]')||[...$("spots").querySelectorAll("[data-fu]")].find(e=>G.furn.find(f=>f.u===e.dataset.fu)?.id==="tocadiscos")||$("pet"); fly(el,"🎵",2); const l=SND.rec.lines[(SND.recI-1)%4]; if(SND.recI%2) petBubble("♪ "+l.es,l.he,5000); if(Math.random()<.5) act($("pet"),"dance",3500); for(const a of actors) if(Math.random()<.5) act(a.el,"dance",3000); }
+function recTick(){ const at=(SND.ctx.currentTime-SND.recT0)%SND.recLen, L0=SND.rec.lines; let i=-1; while(i<L0.length-1&&at>=L0[i+1].t[0]) i++; if(i===SND.recI) return; SND.recI=i; if(i>=0) recNote(i); }
+function recNote(i){ if(lifePaused()||$("sheet").classList.contains("on")) return; const el=$("spots").querySelector('[data-fx="tocadiscos"],[data-fx="bandoneon"]')||[...$("spots").querySelectorAll("[data-fu]")].find(e=>G.furn.find(f=>f.u===e.dataset.fu)?.id==="tocadiscos")||$("pet"); fly(el,"🎵",2); const l=SND.rec.lines[i]; if(i%2===0||todayIn(l.es).length) petBubble("♪ "+l.es,l.he,5000); if(Math.random()<.5) act($("pet"),"dance",3500); for(const a of actors) if(Math.random()<.5) act(a.el,"dance",3000); }
 const soundOff = () => soundOn()?"":`<div class="task">🔇 הצלילים כבויים, אז תשמעי רק את המילים. <button class="pri" id="sndon">להדליק צלילים</button></div>`;
 const wireSnd = (root,redraw) => root.querySelector("#sndon")?.addEventListener("click",()=>{ toggleSound(); redraw(); });
 const discSVG = c => `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#2b2536"/><g fill="none" stroke="#4a4258" stroke-width="1"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="24"/></g><path d="M50 50 L20 12 A48 48 0 0 1 40 3z" fill="#fff" opacity=".12"/><circle cx="50" cy="50" r="18" fill="${c[0]}"/><path d="M50 32 a18 18 0 0 1 18 18 h-18z" fill="${c[1]}"/><circle cx="50" cy="50" r="3" fill="#fff"/></svg>`;
 
 function openVinyl(){
-  const P=L.canciones; let s=null, playing=-1; G.disc=G.disc||{};
+  const P=songRank(L.canciones), inst=Math.random()<.5?"guitarra":"bandoneon"; let s=null, playing=-1, piece=-1; G.disc=G.disc||{};
   const end=()=>{ if(!openVinyl.keep) songStop(); openVinyl.keep=false; };
   const list=root=>{ songStop(); s=null; root.innerHTML=`${soundOff()}${sayBlock(petMini(),L.musica.vinyl[0],L.musica.vinyl[1],false)}
-      <div class="discs">${P.map((x,i)=>`<button data-d="${i}">${discSVG(x.c)}<span class="es" lang="es">${esc(x.es)}</span><small class="muted">${esc(x.he)}</small>${G.disc[x.id]?`<small>${"⭐".repeat(G.disc[x.id])}</small>`:""}</button>`).join("")}</div>
-      <h3>שירים אמיתיים מארגנטינה</h3><p class="muted">נפתחים ביוטיוב, מחוץ למשחק. כדאי להקשיב פעם אחת בלי לקרוא, ולתפוס מילים שאת מכירה.</p>
-      <div class="col">${L.famosas.map(([t,a,d])=>`<a class="choice wide" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t+" "+a)}"><b lang="es">▶ ${esc(t)}</b><small lang="es">${esc(a)}</small><small class="muted">${esc(d)}</small></a>`).join("")}</div>`;
+      ${[["🎙 הקלטות אמיתיות מלפני מאה שנה","disco"],["🎸 שירים שכולם מכירים","coro"]].map(([h,k])=>P.some(x=>x.kind===k)?`<h3>${h}</h3><div class="discs">${P.map((x,i)=>x.kind!==k?"":`<button data-d="${i}">${discSVG(x.c)}<span class="es" lang="es">${esc(x.es)}</span><small class="muted">${esc(x.he)}</small>${todayIn(songText(x)).length?`<small class="hoyn">📌 ${todayIn(songText(x)).length} מהמילים שלך</small>`:""}${G.disc[x.id]?`<small>${"⭐".repeat(G.disc[x.id])}</small>`:""}</button>`).join("")}</div>`:"").join("")}
+      <h3>עוד שירים, מחוץ למשחק</h3><p class="muted">נפתחים ביוטיוב, מחוץ למשחק. כדאי להקשיב פעם אחת בלי לקרוא, ולתפוס מילים שאת מכירה.</p>
+      <div class="col">${L.famosas.map(([t,a,d])=>`<a class="choice wide" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t+" "+a)}"><b lang="es">▶ ${esc(t)}</b><small lang="es">${esc(a)}</small><small class="muted">${esc(d)}</small></a>`).join("")}</div>
+      <h3>מאיפה המוזיקה</h3><p class="muted">${L.musica.credit}</p>`;
     wireSay(root,""); wireSnd(root,()=>list(root)); root.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ s=P[+b.dataset.d]; playing=-1; player(root); $("sh-body").scrollTop=0; play(root); }); };
-  const play=async root=>{ const me=s; playing=0; const ok=await playSong(s,{onLine:i=>{ playing=i; if(root.querySelector(".rec")&&s===me) mark(root); }}); if(ok&&s===me&&root.querySelector(".rec")){ playing=-1; mark(root); if(once("music",30*MIN)) bump("f",12); } };
-  const mark=root=>{ root.querySelector(".rec").classList.toggle("spin",playing>=0); root.querySelectorAll("[data-sl]").forEach((b,i)=>b.classList.toggle("playing",i===playing)); root.querySelector("#vp").textContent=playing>=0?"⏹ לעצור":"▶ להשמיע שוב"; };
-  const player=root=>{ root.innerHTML=`<button class="ghost" id="vback">→ לכל התקליטים</button>${soundOff()}<div class="rec">${discSVG(s.c)}</div><h2 class="es" lang="es" style="text-align:center;margin:4px 0">${esc(s.es)}</h2>
+  const play=async root=>{ const me=s; playing=0; const ok=await playSong(s,{inst,onPos:(i,j)=>{ playing=i; piece=j; if(root.querySelector(".rec")&&s===me) mark(root); }}); if(ok&&s===me&&root.querySelector(".rec")){ playing=piece=-1; mark(root); if(once("music",30*MIN)) bump("f",12); } };
+  const mark=root=>{ root.querySelector(".rec").classList.toggle("spin",playing>=0); root.querySelectorAll("[data-sl]").forEach((b,i)=>{ const on=i===playing; if(on&&!b.classList.contains("playing")) b.scrollIntoView({block:"nearest",behavior:"smooth"}); b.classList.toggle("playing",on); b.querySelectorAll("[data-pc]").forEach((x,j)=>x.classList.toggle("sing",on&&j===piece)); }); root.querySelector("#vp").textContent=playing>=0?"⏹ לעצור":"▶ להשמיע שוב"; };
+  const player=root=>{ root.innerHTML=`<button class="ghost" id="vback">→ לכל התקליטים</button>${soundOff()}<div class="rec">${discSVG(s.c)}</div><h2 class="es" lang="es" style="text-align:center;margin:4px 0">${esc(s.es)}</h2>${songBy(s)}
       <div class="row" style="justify-content:center"><button class="pri" id="vp">▶</button><button id="vroom">🎶 שימשיך לנגן בחדר</button></div>
-      <div class="story" style="margin-top:10px">${s.lines.map((l,i)=>`<button class="sent" data-sl="${i}"><span class="es" lang="es">${esc(l.es)}</span><div class="he">${esc(l.he)}</div></button>`).join("")}</div>
-      <p class="muted">לחיצה על שורה: לשמוע אותה לבד, עם תרגום.</p><button class="pri big" id="vq">❓ שאלות על השיר</button>`;
+      <div class="story" style="margin-top:10px">${s.lines.map((l,i)=>`<button class="sent" data-sl="${i}"><span class="es" lang="es">${lineHTML(l)}</span><div class="he">${esc(l.he)}</div></button>`).join("")}</div>
+      <p class="muted">לחיצה על שורה: לשמוע אותה לבד, עם תרגום. מילים מסומנות הן מהמילים שלך היום.</p><button class="pri big" id="vq">❓ שאלות על השיר</button>`;
     mark(root); wireSnd(root,()=>player(root)); root.querySelector("#vback").onclick=()=>list(root);
-    root.querySelector("#vp").onclick=()=>{ if(playing>=0){ songStop(); stopSpeak(); playing=-1; mark(root); } else play(root); };
-    root.querySelector("#vroom").onclick=()=>{ openVinyl.keep=true; closeSheet(); recStart(s); };
-    root.querySelectorAll("[data-sl]").forEach(b=>b.onclick=()=>{ songStop(); playing=-1; mark(root); b.classList.toggle("open"); say(s.lines[+b.dataset.sl].es,{rate:.85,who:"kitsune"}); });
+    root.querySelector("#vp").onclick=()=>{ if(playing>=0){ songStop(); stopSpeak(); playing=piece=-1; mark(root); } else play(root); };
+    root.querySelector("#vroom").onclick=()=>{ const x=s; openVinyl.keep=true; closeSheet(); recStart(x,inst); };
+    root.querySelectorAll("[data-sl]").forEach(b=>b.onclick=async()=>{ const me=s, i=+b.dataset.sl; songStop(); playing=piece=-1; mark(root); b.classList.toggle("open"); const tok=SND.tok; await say(s.lines[i].es,{rate:.85,who:"kitsune"}); if(tok===SND.tok&&s===me&&root.querySelector(".rec")&&soundOn()&&await playSong(s,{inst,from:i,to:i,onPos:(a,j)=>{ playing=a; piece=j; if(root.querySelector(".rec")) mark(root); }})&&root.querySelector(".rec")){ playing=piece=-1; mark(root); } });
     root.querySelector("#vq").onclick=()=>{ songStop(); stopSpeak(); ask(root); }; };
-  const ask=root=>{ const li=Math.floor(Math.random()*4), words=s.lines[li].es.split(" ").filter(w=>bare(w).length>3), w=rnd(words), others=pickN(uniq(P.filter(x=>x!==s).flatMap(x=>x.lines).flatMap(l=>l.es.split(" ")).map(bare).filter(x=>x.length>3&&x!==bare(w))),2), oi=Math.floor(Math.random()*3);
+  const ask=root=>{ const N=s.lines.length, good4=s.lines.map((l,i)=>i).filter(i=>s.lines[i].es.split(" ").some(w=>bare(w).length>3)), mine=good4.filter(i=>todayIn(s.lines[i].es).length), li=rnd(mine.length?mine:good4), words=s.lines[li].es.split(" ").filter(w=>bare(w).length>3), hot=words.filter(w=>todayIn(w).length), w=rnd(hot.length?hot:words), others=pickN(uniq(P.filter(x=>x!==s).flatMap(x=>x.lines).flatMap(l=>l.es.split(" ")).map(bare).filter(x=>x.length>3&&x!==bare(w))),2), oi=Math.floor(Math.random()*(N-1)), rest=uniq(s.lines.map(l=>l.es).concat(shuffle(P.filter(x=>x!==s)).slice(0,2).map(x=>x.lines[0].es))).filter(x=>x!==s.lines[oi].es&&x!==s.lines[oi+1].es&&s.lines.every((l,i)=>l.es!==s.lines[oi].es||s.lines[i+1]?.es!==x));
     const extra=[()=>({es:s.lines[li].es,he:s.lines[li].he,listen:true,pic:`<p class="muted" style="margin:8px 0 0">איזו מילה חסרה בשורה ששמעת?</p><div class="es gap" lang="es">${esc(s.lines[li].es.replace(w,w.replace(bare(w),"____")))}</div>`,opts:[bare(w),...others].map((t,i)=>({t,ok:!i}))}),
-      ()=>({es:s.lines[oi].es,he:s.lines[oi].he,pic:`<p class="muted" style="margin:8px 0 0">איזו שורה באה אחריה?</p>`,opts:[s.lines[oi+1].es,...pickN(s.lines.map(l=>l.es),2,s.lines[oi+1].es)].filter((x,i)=>i===0||x!==s.lines[oi].es).map((t,i)=>({t,ok:!i}))})];
+      ()=>({es:s.lines[oi].es,he:s.lines[oi].he,pic:`<p class="muted" style="margin:8px 0 0">איזו שורה באה אחריה?</p>`,opts:[s.lines[oi+1].es,...rest.slice(0,N>3?99:2).sort(()=>Math.random()-.5).slice(0,2)].map((t,i)=>({t,ok:!i}))})];
     const qs=s.q.map(q=>()=>({es:q[0][0],he:q[0][1],opts:q[1].map((t,i)=>({t,ok:!i}))})).concat(extra);
-    quizIn(root,{n:qs.length,key:"disc_"+s.id,coins:8,voice:"kitsune",who:ART.NPCS.kitsune.draw(),make:i=>qs[i](),end:(good,first)=>{ const st=good>=5?3:good>=3?2:1; G.disc[s.id]=Math.max(G.disc[s.id]||0,st); saveG(); confetti(50); sfx("level"); root.innerHTML=`<div class="rec spin">${discSVG(s.c)}</div><h2 style="text-align:center">${"⭐".repeat(st)}</h2>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>${good} מתוך ${qs.length} בניסיון ראשון.</p><button class="pri big" id="v1">עוד תקליט</button><button class="big" id="v2">🎸 לנגן את השיר הזה בגיטרה</button>`; wireSay(root,""); root.querySelector("#v1").onclick=()=>list(root); root.querySelector("#v2").onclick=()=>openGuitar("guitarra",s); }}); };
+    quizIn(root,{n:qs.length,key:"disc_"+s.id,coins:8,voice:"kitsune",who:ART.NPCS.kitsune.draw(),make:i=>qs[i](),end:(good,first)=>{ const st=good>=qs.length?3:good>=qs.length*.6?2:1; G.disc[s.id]=Math.max(G.disc[s.id]||0,st); saveG(); confetti(50); sfx("level"); root.innerHTML=`<div class="rec spin">${discSVG(s.c)}</div><h2 style="text-align:center">${"⭐".repeat(st)}</h2>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>${good} מתוך ${qs.length} בניסיון ראשון.</p><button class="pri big" id="v1">עוד תקליט</button><button class="big" id="v2">🎸 לנגן את השיר הזה בגיטרה</button>`; wireSay(root,""); root.querySelector("#v1").onclick=()=>list(root); root.querySelector("#v2").onclick=()=>openGuitar("guitarra",s); }}); };
   openSheet("הפטיפון","",list,end); if(S.settings.autoplay) say(L.musica.vinyl[0],{who:"pet"});
 }
 const bare = w => w.replace(/[^a-záéíóúüñ]/gi,"").toLowerCase();
 
-// play along: each piece of the song has its chord; every line has one piece missing
+// Play along with a real song. Traditional songs: each piece has its chord, and the right chord plays that piece of the arrangement.
+// Old recordings: listen to a line and fill in the word that is missing.
 function openGuitar(inst,song){
-  const P=L.canciones, tango=inst==="bandoneon"; let s=song||(tango?P.filter(x=>x.st==="tango"):P)[Math.floor(Math.random()*(tango?2:P.length))], li=0, ci=0, hole=2, err=0, free=false, opts=null;
-  const out=()=>{ sndInit(); return SND.ctx&&SND.ctx.state==="running"&&soundOn()?songOut():null; };
-  const ring=(ch,len)=>{ const o=out(); if(o) strum(ch,SND.ctx.currentTime+.01,inst,o,len||1.4); };
-  const chords=()=>uniq(s.lines.flatMap(l=>l.ch));
-  const whole=(p,i)=>p[i].length>4&&!(i>0&&L.cutWord(p[i-1],p[i]))&&!(i<3&&L.cutWord(p[i],p[i+1]));
-  const newLine=()=>{ ci=0; const p=s.lines[li].p, can=[0,1,2,3].filter(i=>whole(p,i)); hole=can.length?rnd(can):-1; if(hole<0) return; opts=shuffle([p[hole],...pickN(uniq(P.filter(x=>x!==s).flatMap(x=>x.lines).flatMap(l=>l.p.filter((_,i)=>whole(l.p,i)))),2,p[hole])]); };
+  const tango=inst==="bandoneon", P=songRank(L.canciones.filter(x=>!tango||x.kind==="coro"||x.band)); let s=song||P[0], li=0, ci=0, hole=-1, err=0, free=false, opts=null, tok=0;
+  const file=()=>songFile(s,inst), ring=ch=>{ sndInit(); strum(ch,inst); }, chord=c=>c.split(" ")[0];
+  const chords=()=>uniq(s.lines.flatMap(l=>l.ch.map(chord))), last=()=>s.lines.length;
+  const play=async(a,b)=>{ const t=++tok, u=await audioBuf(file()); if(t===tok&&u&&canPlay()){ slice(u,a,b); return true; } return false; };
+  const whole=(p,i)=>p[i].length>4&&!(i>0&&L.cutWord(p[i-1],p[i]))&&!(i<p.length-1&&L.cutWord(p[i],p[i+1]));
+  // the gap goes to one of today's words when the line has one
+  const newLine=()=>{ ci=0; const l=s.lines[li];
+    if(s.kind==="disco"){ const W=l.es.split(" ").filter(w=>bare(w).length>3), hot=W.filter(w=>todayIn(w).length), w=rnd(hot.length?hot:W); hole=0; const o=uniq(P.flatMap(x=>x.lines).filter(x=>x!==l).flatMap(x=>x.es.split(" ")).map(bare).filter(x=>x.length>3&&!l.es.toLowerCase().includes(x))); opts=shuffle([bare(w),...pickN(o,2,bare(w))]); newLine.w=w; return; }
+    const can=l.p.map((_,i)=>i).filter(i=>whole(l.p,i)), hot=can.filter(i=>todayIn(l.p[i]).length); hole=can.length?rnd(hot.length?hot:can):-1; if(hole<0) return; const low=x=>norm(x).replace(/[^a-zñ ]/g,""); opts=shuffle([l.p[hole],...pickN(uniq(P.filter(x=>x!==s&&x.kind==="coro").flatMap(x=>x.lines).flatMap(l=>l.p.filter((_,i)=>whole(l.p,i)))).filter(x=>low(x)!==low(l.p[hole])),2)]); };
   const pic=()=>ART.ITEMS[inst];
-  const draw=root=>{
+  const done=(root,tabs)=>{ const d=gday(), k="gt_"+s.id, first=!d[k]; d[k]=1; saveG(); bump("f",14); confetti(60); sfx("level");
+    root.innerHTML=`${tabs}<div class="inst dance">${pic()}</div>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>ניגנת את <bdi lang="es">${esc(s.es)}</bdi>${err?`, עם ${err===1?"טעות אחת":err+" טעויות"}`:" בלי אף טעות!"}.</p><button class="pri" id="gplay">▶ לשמוע את כל השיר</button><div class="story" id="gly"></div><button class="pri big" id="gnext2">שיר אחר</button>`;
+    wireSay(root,""); earn(first?(err<3?10:7):2,root.querySelector("#gnext2")); const me=s;
+    root.querySelector("#gplay").onclick=()=>playSong(s,{inst,onPos:(i,j)=>{ const e=root.querySelector("#gly"); if(!e||s!==me) return; e.innerHTML=`<div class="sent playing open"><span class="es" lang="es">${lineHTML(s.lines[i])}</span><div class="he">${esc(s.lines[i].he)}</div></div>`; e.querySelector(`[data-pc="${j}"]`)?.classList.add("sing"); }});
+    root.querySelector("#gnext2").onclick=()=>{ songStop(); const o=P.filter(x=>x!==s); s=o[Math.floor(Math.random()*Math.min(4,o.length))]; li=0; err=0; newLine(); draw(root); }; };
+  const advance=(root,ms)=>{ const at=li, me=s; root.querySelectorAll("[data-c],[data-o]").forEach(x=>x.disabled=true); setTimeout(()=>{ if(!root.querySelector("[data-line]")||li!==at||s!==me||free) return; li++; if(li<last()) newLine(); draw(root); },ms); };
+  const draw=root=>{ tok++;
     const tabs=`<div class="tabs"><button data-gm="0" aria-pressed="${!free}">🎵 לנגן שיר</button><button data-gm="1" aria-pressed="${free}">✨ חופשי, עם מילות היום</button></div>`;
-    if(free){ root.innerHTML=`${tabs}${soundOff()}<div class="inst" id="ipic">${pic()}</div><div id="fw" class="fword"><span class="muted">כל אקורד מביא מילה מהיום</span></div><div class="chords">${Object.keys(L.acordes).map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div>`;
+    if(free){ root.innerHTML=`${tabs}${soundOff()}<div class="inst" id="ipic">${pic()}</div><div id="fw" class="fword"><span class="muted">כל אקורד מביא מילה מהיום</span></div><div class="chords">${ACORDES.map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div>`;
       let q=[]; root.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ ring(b.dataset.c); hit(root,b); if(!q.length) q=shuffle(focusItems()); const w=q.pop(); if(w){ root.querySelector("#fw").innerHTML=`<b class="es" lang="es">${esc(w.es)}</b><span>${esc(w.he)}</span>`; meet(w.id); clearTimeout(draw.h); draw.h=setTimeout(()=>say(w.es,{who:"kitsune"}),350); } if(once("guitar",30*MIN)) bump("f",10); }); }
-    else if(li>=4){ const d=gday(), k="gt_"+s.id, first=!d[k]; d[k]=1; saveG(); bump("f",14); confetti(60); sfx("level");
-      root.innerHTML=`${tabs}<div class="inst dance">${pic()}</div>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>ניגנת את <bdi lang="es">${esc(s.es)}</bdi>${err?`, עם ${err===1?"טעות אחת":err+" טעויות"}`:" בלי אף טעות!"}.</p><button class="pri" id="gplay">▶ לשמוע את כל השיר</button><button class="pri big" id="gnext2">שיר אחר</button>`;
-      wireSay(root,""); earn(first?(err<3?10:7):2,root.querySelector("#gnext2")); root.querySelector("#gplay").onclick=()=>playSong(s); root.querySelector("#gnext2").onclick=()=>{ songStop(); s=rnd(P.filter(x=>x!==s)); li=0; err=0; newLine(); draw(root); }; }
-    else { const l=s.lines[li], ask=ci===hole;
-      root.innerHTML=`${tabs}${soundOff()}<div class="chips" style="margin-top:8px"><button id="gpick">🎼 <bdi lang="es">${esc(s.es)}</bdi> ▾</button></div><div class="progress"><i style="width:${(li*4+ci)*100/16}%"></i></div><div class="inst" id="ipic">${pic()}</div>
-        <div class="gline" dir="ltr">${l.p.map((x,i)=>`<div class="${i<ci?"done":i===ci?"now":""}"><b lang="es">${i===hole&&ci<=hole?"?":l.ch[i]}</b><span lang="es">${i===hole&&ci<=hole?"____":esc(x)}${L.cutWord(l.p[i],l.p[i+1]||"")&&i!==hole?"-":""}</span></div>`).join("")}</div>
-        <p class="muted" style="text-align:center">${esc(l.he)}</p>
-        ${ask?`<h3>מה חסר בשיר?</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-o="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o)}</span></button>`).join("")}</div>`:`<div class="chords">${chords().map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div><p class="muted">לחצי על האקורד שמעל החלק המודגש.</p>`}`;
-      const step=(b)=>{ ring(l.ch[ci],ci===3?2:1.4); hit(root,b); ci++; if(ci<4) setTimeout(()=>root.isConnected&&root.querySelector(".gline")&&draw(root),200); else { draw(root); const at=li; root.querySelectorAll("[data-c],[data-o]").forEach(x=>x.disabled=true); say(l.es,{rate:.88,who:"kitsune"}); setTimeout(()=>{ if(!root.querySelector(".gline")||li!==at||free) return; li++; if(li<4) newLine(); draw(root); },Math.max(2600,l.es.length*85)); } };
-      root.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ if(b.dataset.c===l.ch[ci]) step(b); else { err++; b.classList.add("wrongx"); const o=out(); if(o) tone(98,SND.ctx.currentTime,.25,.12,"square",o); toast(`צריך ${ltr(l.ch[ci])} (${ltr(L.acordeEs[l.ch[ci]])})`); setTimeout(()=>b.classList.remove("wrongx"),400); } });
-      root.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{ if(opts[+b.dataset.o]===l.p[hole]){ b.classList.add("right"); step(b); } else { err++; b.classList.add("wrongx"); say(l.es,{rate:.85,who:"kitsune"}); } });
-      root.querySelector("#gpick").onclick=()=>{ songStop(); root.innerHTML=`<h3>איזה שיר?</h3><div class="col">${P.map((x,i)=>`<button class="choice wide" data-gp="${i}"><b class="es" lang="es">${esc(x.es)}</b><small class="muted">${esc(x.he)}</small></button>`).join("")}</div>`; root.querySelectorAll("[data-gp]").forEach(b=>b.onclick=()=>{ s=P[+b.dataset.gp]; li=0; err=0; newLine(); draw(root); }); }; }
-    wireSnd(root,()=>draw(root)); root.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{ free=b.dataset.gm==="1"; if(!free&&li>=4){ li=0; err=0; newLine(); } draw(root); });
+    else if(li>=last()) done(root,tabs);
+    else { const l=s.lines[li], coro=s.kind==="coro", ask=coro?ci===hole:ci===0, n=coro?l.p.length:1;
+      const head=`${tabs}${soundOff()}<div class="chips" style="margin-top:8px"><button id="gpick">🎼 <bdi lang="es">${esc(s.es)}</bdi> ▾</button></div>${li?"":songBy(s)}<div class="progress"><i style="width:${(li*n+Math.min(ci,n))*100/(last()*n)}%"></i></div><div class="inst" id="ipic">${pic()}</div>`;
+      const ans=()=>`<h3>מה חסר בשיר?</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-o="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o)}</span></button>`).join("")}</div>`;
+      if(coro) root.innerHTML=`${head}<div class="gline" data-line dir="ltr" style="grid-template-columns:repeat(${n},1fr)">${l.p.map((x,i)=>`<div class="${i<ci?"done":i===ci?"now":""}"><b lang="es">${i===hole&&ci<=hole?"?":chord(l.ch[i])}</b><span lang="es">${i===hole&&ci<=hole?"____":esc(x)}${L.cutWord(l.p[i],l.p[i+1]||"")&&i!==hole?"-":""}</span></div>`).join("")}</div>
+        <p class="muted" style="text-align:center">${esc(l.he)}</p>${ask?ans():`<div class="chords">${chords().map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div><p class="muted">לחצי על האקורד שמעל החלק המודגש, והשיר יתקדם.</p>`}`;
+      else root.innerHTML=`${head}<div class="es gap" data-line lang="es">${ask?esc(l.es.replace(newLine.w,newLine.w.replace(new RegExp(bare(newLine.w),"i"),"____"))):lineHTML(l)}</div><p class="muted" style="text-align:center">${esc(l.he)}</p><button class="big" id="gagain">🔁 לשמוע את השורה שוב</button>${ask?ans():""}`;
+      const step=b=>{ hit(root,b); if(!coro){ ci=1; draw(root); return; } const [a,z]=l.pt[ci]; ci++; play(a,z).then(ok=>{ if(!ok) ring(chord(l.ch[ci-1])); }); if(ci<n) setTimeout(()=>root.querySelector("[data-line]")&&draw2(root),200);
+        else { draw2(root); const me=tok; setTimeout(()=>{ if(root.querySelector("[data-line]")&&!free&&s.lines[li]===l) say(l.es,{rate:.88,who:"kitsune"}); },(z-a)*1000+150); advance(root,(z-a)*1000+Math.max(2600,l.es.length*85)); } };
+      if(!coro){ const hear=()=>play(l.t[0],l.t[1]).then(ok=>{ if(!ok) say(l.es,{rate:.85,who:"kitsune"}); hit(root); }); root.querySelector("#gagain").onclick=hear; if(ask) setTimeout(()=>{ if(root.querySelector("[data-line]")&&s.lines[li]===l&&ci===0) hear(); },250); else { hear(); advance(root,(l.t[1]-l.t[0])*1000+900); } }
+      root.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ if(b.dataset.c===chord(l.ch[ci])) step(b); else { err++; b.classList.add("wrongx"); sndInit(); if(canPlay()) tone(98,SND.ctx.currentTime,.25,.12,"square",songOut()); toast(`צריך ${ltr(chord(l.ch[ci]))} (${ltr(L.acordeEs[chord(l.ch[ci])])})`); setTimeout(()=>b.classList.remove("wrongx"),400); } });
+      root.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{ if(opts[+b.dataset.o]===(coro?l.p[hole]:bare(newLine.w))){ b.classList.add("right"); todayIn(l.es).forEach(w=>meet(w.id)); step(b); } else { err++; b.classList.add("wrongx"); if(coro) say(l.es,{rate:.85,who:"kitsune"}); else root.querySelector("#gagain").click(); } });
+      root.querySelector("#gpick").onclick=()=>{ songStop(); tok++; root.innerHTML=`<h3>איזה שיר?</h3><div class="col">${P.map((x,i)=>`<button class="choice wide" data-gp="${i}"><b class="es" lang="es">${x.kind==="disco"?"🎙 ":""}${esc(x.es)}</b><small class="muted">${esc(x.he)}</small>${todayIn(songText(x)).length?`<small class="hoyn">📌 <bdi lang="es">${esc(todayIn(songText(x)).slice(0,4).map(w=>w.es).join(", "))}</bdi></small>`:""}</button>`).join("")}</div>`; root.querySelectorAll("[data-gp]").forEach(b=>b.onclick=()=>{ s=P[+b.dataset.gp]; li=0; err=0; newLine(); draw(root); }); }; }
+    wireSnd(root,()=>draw(root)); root.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{ songStop(); free=b.dataset.gm==="1"; if(!free&&li>=last()){ li=0; err=0; newLine(); } draw(root); });
   };
+  // redraw without cutting off a piece that is still loading
+  const draw2=root=>{ const t=tok; draw(root); tok=t; };
   const hit=(root,b)=>{ const p=root.querySelector("#ipic"); if(p){ p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake"); fly(p,"🎵",2); } b?.classList.add("hit"); setTimeout(()=>b?.classList.remove("hit"),250); };
-  newLine(); recStop(); openSheet(tango?"הבנדוניאון":"הגיטרה","",draw,songStop); const l=L.musica[tango?"bandoneon":"guitar"]; toast(l[1]); say(l[0],{who:"pet"});
+  newLine(); recStop(); songHeard(s); const l=L.musica[tango?"bandoneon":"guitar"]; toast(l[1]); if(s.kind==="coro") say(l[0],{who:"pet"}); openSheet(tango?"הבנדוניאון":"הגיטרה","",draw,()=>{ tok++; songStop(); });
 }
 
 function openPiano(){
   const N=[0,2,4,5,7,9,11,12], col=["#ef4b5c","#ff9a3c","#ffd23f","#5bbf6a","#4b8cef","#6f52b8","#ff8fbf","#ef4b5c"]; let seq=[], at=0, best=(G.fun?.piano)||0, lock=false, free=false;
-  const play=i=>{ sndInit(); if(SND.ctx&&SND.ctx.state==="running"&&soundOn()) pluck(hzC(N[i]),SND.ctx.currentTime+.01,.24,songOut(),1.1); };
+  const play=async i=>{ const b=await audioBuf("piano"); if(!canPlay()) return; if(b) slice(b,i*2,i*2+1.5); else pluck(hzC(N[i]),SND.ctx.currentTime+.01,.24,songOut(),1.1); };
   const names=()=>seq.map(i=>L.notas[i]).join(", ")+".";
   const next=()=>{ if(seq.length<2) seq=[Math.floor(Math.random()*8),Math.floor(Math.random()*8)]; else seq.push(Math.floor(Math.random()*8)); at=0; };
   const demo=async root=>{ lock=true; await say(`Tocá ${names()}`,{who:"pet",rate:.85}); for(const i of seq){ const k=root.querySelector(`[data-k="${i}"]`); if(!k) return; play(i); k.classList.add("hit"); await wait(380); k.classList.remove("hit"); await wait(70); } lock=false; };
@@ -1693,21 +1744,21 @@ function openMirror(){ const p=pet(), E=L.espejo, on=Object.keys(WEAR).map(s=>p.
   quiz("המראה",{n:Math.min(3,list.length),key:"espejo",coins:4,make:i=>{ const id=list[i%list.length]; return {es:E.ask[0],he:E.ask[1],who:petMini(),pic:`<div class="mirror">${ART.pet(p,"happy")}</div>`,opts:[id?{t:E.yes(name(id)),ok:true}:{t:E.none,ok:true},...pickN(pool,2).map(x=>({t:E.yes(name(x)),ok:false,why:L.he(x)}))],after:id?[E.ok[0],E.ok[1]]:["¡Vamos de compras!","בואי נלך לקניות!"]}; }}); }
 
 function openSongs(karaoke){
-  let si=Math.floor(Math.random()*L.songs.length), li=0, score=0;
-  const draw=root=>{ const sg=L.songs[si];
-    root.innerHTML=`<div class="chips">${L.songs.map((x,i)=>`<button data-sg="${i}" aria-pressed="${i===si}" lang="es">${esc(x.es)}</button>`).join("")}</div>
+  const P=songRank(L.canciones); let si=0, li=0, score=0;
+  const draw=root=>{ const sg=P[si];
+    root.innerHTML=`<div class="chips">${P.map((x,i)=>`<button data-sg="${i}" aria-pressed="${i===si}" lang="es">${esc(x.es)}</button>`).join("")}</div>
       <button class="pri" id="sall">▶ להשמיע את כל השיר</button>
-      <div class="col" style="margin-top:8px">${sg.lines.map(([es,he],i)=>`<button class="sent ${karaoke&&i===li?"playing":""}" data-sl="${i}"><span class="es" lang="es">${esc(es)}</span><div class="he">${esc(he)}</div></button>`).join("")}</div>
-      ${karaoke?`<h3>🎤 קריוקי: שורה ${li+1}/4. תגידי או תכתבי אותה</h3><div class="composer">${canListen()?`<button class="icon" id="kmic">${MIC}</button>`:""}<input id="kin" lang="es" dir="auto" placeholder="Cantá acá…" autocomplete="off"><button class="pri" id="ksend">שלח</button></div>${canListen()?"":`<p class="muted kbtip">${KB_TIP}</p>`}<p class="muted">${score} שורות נכונות</p>`
+      <div class="col" style="margin-top:8px">${sg.lines.map((l,i)=>`<button class="sent ${karaoke&&i===li?"playing":""}" data-sl="${i}"><span class="es" lang="es">${lineHTML(l)}</span><div class="he">${esc(l.he)}</div></button>`).join("")}</div>
+      ${karaoke?`<h3>🎤 קריוקי: שורה ${li+1}/${sg.lines.length}. תגידי או תכתבי אותה</h3><div class="composer">${canListen()?`<button class="icon" id="kmic">${MIC}</button>`:""}<input id="kin" lang="es" dir="auto" placeholder="Cantá acá…" autocomplete="off"><button class="pri" id="ksend">שלח</button></div>${canListen()?"":`<p class="muted kbtip">${KB_TIP}</p>`}<p class="muted">${score} שורות נכונות</p>`
         :`<p class="muted">לחיצה על שורה: לשמוע ולראות תרגום. ${esc(pet()?.name||"")} רוקד!</p>`}`;
-    root.querySelectorAll("[data-sg]").forEach(b=>b.onclick=()=>{ si=+b.dataset.sg; li=0; draw(root); });
-    root.querySelectorAll("[data-sl]").forEach(b=>b.onclick=()=>{ b.classList.toggle("open"); say(sg.lines[+b.dataset.sl][0],{rate:.9}); });
-    root.querySelector("#sall").onclick=async()=>{ for(const [es] of sg.lines){ if(!$("sheet").classList.contains("on")) break; await say(es,{rate:.9}); await new Promise(r=>setTimeout(r,250)); } G.fun=G.fun||{}; if(Date.now()-(G.fun.music||0)>30*MIN){ G.fun.music=Date.now(); bump("f",12); } };
-    const inp=root.querySelector("#kin"); if(inp){ const check=()=>{ const v=inp.value.replace(/…$/,"").trim(); if(!v) return; if(similarity(v,sg.lines[li][0])>=.6){ score++; earn(2,root.querySelector("#ksend")); toast("¡Muy bien!"); li++; if(li>=4){ bump("f",15); toast("¡Bravo! שרת את כל השיר"); li=0; si=(si+1)%L.songs.length; } draw(root); } else { toast("כמעט! תקשיבי לשורה ונסי שוב"); say(sg.lines[li][0],{rate:.85}); } };
+    root.querySelectorAll("[data-sg]").forEach(b=>b.onclick=()=>{ songStop(); si=+b.dataset.sg; li=0; draw(root); });
+    root.querySelectorAll("[data-sl]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.sl; b.classList.toggle("open"); songStop(); const tok=SND.tok; say(sg.lines[i].es,{rate:.9}).then(()=>{ if(tok===SND.tok&&root.contains(b)&&soundOn()) playSong(sg,{from:i,to:i}); }); });
+    root.querySelector("#sall").onclick=async()=>{ const ok=await playSong(sg,{onPos:(i,j)=>root.querySelectorAll("[data-sl]").forEach((b,k)=>{ b.classList.toggle("playing",k===i); b.querySelectorAll("[data-pc]").forEach((x,q)=>x.classList.toggle("sing",k===i&&q===j)); })}); if(ok&&once("music",30*MIN)) bump("f",12); };
+    const inp=root.querySelector("#kin"); if(inp){ const check=()=>{ const v=inp.value.replace(/…$/,"").trim(); if(!v) return; if(similarity(v,sg.lines[li].es)>=.6){ score++; earn(2,root.querySelector("#ksend")); toast("¡Muy bien!"); li++; if(li>=sg.lines.length){ bump("f",15); toast("¡Bravo! שרת את כל השיר"); li=0; si=(si+1)%P.length; } draw(root); } else { toast("כמעט! תקשיבי לשורה ונסי שוב"); say(sg.lines[li].es,{rate:.85}); } };
       root.querySelector("#ksend").onclick=check; inp.onkeydown=e=>{ if(e.key==="Enter") check(); };
       const mic=root.querySelector("#kmic"); if(mic) mic.onclick=()=>{ if(mic.dataset.on){ stopListen(); return; } mic.dataset.on="1"; mic.style.background="var(--sun)"; inp.value=""; listen(t=>{ inp.value=t.trim(); stopListen(); check(); }, t=>{ inp.value=t+"…"; }, z=>{ if(z==="idle"){ delete mic.dataset.on; mic.style.background=""; } }); }; }
   };
-  openSheet(karaoke?"קריוקי":"מוזיקה", "", draw);
+  recStop(); openSheet(karaoke?"קריוקי":"מוזיקה", "", draw, songStop);
 }
 function openStars(){ const T=L.stars;
   openSheet("הטלסקופ", `${sayBlock(petMini(),T.intro,T.introHe,false)}<p class="muted"><button class="ghost" id="shint" style="padding:4px 10px;font-size:14px">רמז</button></p><div class="composer"><input id="sin" lang="es" dir="auto" placeholder="Quiero…" autocomplete="off"><button class="pri" id="ssend">שלח</button></div><div id="sfb"></div>`,
@@ -1812,13 +1863,13 @@ function sndInit(){
 function tone(freq,t,dur,vol,type,dest){ const c=SND.ctx, o=c.createOscillator(), g=c.createGain(); o.type=type||"triangle"; o.frequency.value=freq; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(dest||SND.out); o.start(t); o.stop(t+dur+.05); }
 function mixTick(){ const c=SND.ctx; if(!c) return; const party=Date.now()<SND.party; const sheet=$("sheet").classList.contains("on");
   const v=!soundOn()||SND.mic?0:SND.duck>0?.1:party?.8:sheet?.22:.5; SND.mus.gain.setTargetAtTime(v,c.currentTime,.15);
-  SND.song?.gain.setTargetAtTime(!soundOn()||SND.mic?0:SND.duck>0?.42:.95,c.currentTime,.08);
+  SND.song?.gain.setTargetAtTime(!soundOn()||SND.mic?0:SND.duck>0?.3:SND.rec&&sheet?.25:.95,c.currentTime,.08);
   SND.water.gain.setTargetAtTime({pond:.35,playa:.55,plaza:.3}[room]||0,c.currentTime,.4); }
 function musicTick(){ const c=SND.ctx; if(!c||c.state!=="running") return; mixTick(); if(SND.next<c.currentTime) SND.next=c.currentTime+.05;
   const party=Date.now()<SND.party, sc=SCALES[room]||SCALES.default, hz=n=>220*Math.pow(2,n/12);
   if(SND.rec&&Date.now()>SND.recEnd) recStop();
   while(SND.next<c.currentTime+.5){ const t=SND.next, i=SND.i++;
-    if(SND.rec&&!party){ if($("sheet").classList.contains("on")){ SND.next+=.4; continue; } SND.next+=schedLine(SND.rec,SND.recI++%4,t,songOut()); recNote(); continue; }
+    if(SND.rec&&!party){ recTick(); SND.next+=.3; continue; }
     if(party){ if(i%2===0) tone(hz(-24+[0,0,5,7][(i>>3)%4]),t,.18,.35,"triangle",SND.mus); if(i%4===2) tone(1800,t,.04,.06,"square",SND.mus); tone(hz(sc[(i*3+(i>>2))%8]+12),t,.16,.1,"square",SND.mus); SND.next+=.17; }
     else { if(i%8===0) tone(hz(-12+[0,-3,5,-5][(i>>3)%4]),t,3.2,.13,"sine",SND.mus); if(Math.random()<.62){ SND.w=clamp((SND.w??3)+Math.floor(Math.random()*5)-2,0,7); tone(hz(sc[SND.w]+12),t,1.3,.1,"triangle",SND.mus); }
       if((room==="bamboo"||room==="plaza"||room==="map")&&Math.random()<.05){ const b=2200+Math.random()*900; tone(b,t,.08,.03,"sine",SND.mus); tone(b*1.2,t+.1,.1,.03,"sine",SND.mus); }

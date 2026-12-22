@@ -1408,8 +1408,8 @@ const LANG_ES = {
 };
 // residents: personality for AI chat, favorite treats, house look
 LANG_ES.people = {
-  maki:{he:"מרטין", house:"h2", wall:["#e9f7d9","#d9efc4","#c9a27a","#b88a5a"], fav:["empanada","alfajor"], p:"Sos Martín, un maki de palta, porteño, divertido y medio cargador (bromista). Te encanta el fútbol, el asado y hacer chistes."},
-  nigiri:{he:"גרסיאלה", house:"h1", wall:["#fff3c4","#ffe9a3","#e9c79a","#d8b080"], fav:["torta","galletitas"], p:"Sos Graciela, una nigiri de tamago, cálida y charlatana como una tía argentina. Cocinás muy bien y siempre ofrecés comida."},
+  maki:{he:"מרטין", house:"h2", wall:["#e9f7d9","#d9efc4","#c9a27a","#b88a5a"], fav:["empanada","alfajor"], p:"Sos Martín, un maki de palta, porteño, divertido y medio cargador (bromista). Te encantan el fútbol, las series, viajar en moto y hacer chistes."},
+  nigiri:{he:"גרסיאלה", house:"h1", wall:["#fff3c4","#ffe9a3","#e9c79a","#d8b080"], fav:["torta","galletitas"], p:"Sos Graciela, una nigiri de tamago, cálida y charlatana como una tía argentina. Te gustan las plantas, la pintura, las ofertas y saber cómo están todos."},
   usagi:{he:"סופי", house:"h4", wall:["#f3ecff","#e6dbff","#e9d5c0","#d6bfa6"], fav:["frutilla","helado"], p:"Sos Sofi, una conejita tímida y dulce que estudia música. Hablás suave y te gustan las flores y las series."},
   panda:{he:"טומאס", house:"h6", wall:["#eef6ee","#dcebdc","#c9b79a","#b4a080"], fav:["mochi","te"], p:"Sos Tomás, un panda tranquilo y sabio, profesor de yoga y fanático del mate. Das consejos con calma y humor."},
   kitsune:{he:"לוסיה", house:"h5", wall:["#fff0e3","#ffe0c8","#e9c79a","#d8b080"], fav:["dulcedeleche","durazno"], p:"Sos Lucía, una kitsune (zorrita) porteña, simpática, curiosa y un poco chusma. Te encanta contar chismes del barrio."},
