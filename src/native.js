@@ -55,7 +55,7 @@ async function refreshVoices() {
 
 // ---------- speech in: the standard SpeechRecognition API on top of the phone's recognizer ----------
 let active = null;
-Mic.addListener("mic", ev => {
+function onMic(ev) {
   const r = active; if (!r || (r.session && ev.session !== r.session)) return;
   if (ev.type === "partial" || ev.type === "final") {
     const res = [{ transcript: ev.value }]; res.isFinal = ev.type === "final";
@@ -64,7 +64,7 @@ Mic.addListener("mic", ev => {
     if (ev.value === "network") toast("זיהוי הדיבור צריך אינטרנט, או ספרדית מותקנת בזיהוי הקולי של הטלפון");
     r.onerror?.({ error: ev.value === "network" ? "aborted" : ev.value });
   } else if (ev.type === "end") { active = null; r.onend?.(); }
-});
+}
 class Recognition {
   start() {
     synth.cancel(); active = this;
@@ -300,13 +300,23 @@ function settings(box) {
 
 // ---------- app life ----------
 function hidden() { if (restoring || !mm()) return; synth.cancel(); reschedule(); autoBackup(); }
-window.MM = { settings, plan, hidden, checkOnline, isRestoring: () => restoring };
+window.MM = { settings, plan, hidden, checkOnline, isRestoring: () => restoring, listenSet: () => listenSet };
 document.addEventListener("visibilitychange", () => { if (document.hidden) hidden(); else { mm()?.wake(); refreshVoices(); LocalNotifications.removeAllDeliveredNotifications().catch(() => {}); } });
-App.addListener("backButton", () => {
+function onBack() {
   if ($("sheet").classList.contains("on")) mm().closeSheet();
   else if (mm().room() !== "home") mm().enterRoom("home");
   else App.minimizeApp();
-});
+}
+// On a slow start Android drops listeners that were added before it finished opening the page.
+// MainActivity sends "nativeready" right after that, and they are added again. Only the newest set answers.
+let listenSet = 0;
+function listen() {
+  const n = ++listenSet;
+  Mic.addListener("mic", ev => { if (n === listenSet) onMic(ev); });
+  App.addListener("backButton", () => { if (n === listenSet) onBack(); });
+}
+listen();
+window.addEventListener("nativeready", listen);
 window.addEventListener("load", async () => {
   LocalNotifications.createChannel({ id: "pet", name: "תזכורות מהמשחק", importance: 3 }).catch(() => {});
   refreshVoices(); setTimeout(refreshVoices, 3000);
