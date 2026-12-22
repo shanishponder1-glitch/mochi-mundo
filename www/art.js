@@ -60,12 +60,28 @@ function pet(p, mood, extra){
       <ellipse cx="44" cy="44" rx="12" ry="6" fill="#fff" opacity=".55"/><g fill="#fff" opacity=".7"><circle cx="80" cy="40" r="1.4"/><circle cx="86" cy="48" r="1.2"/><circle cx="30" cy="70" r="1.2"/></g>`;
     fy = 76; headTop = 26;
   }
-  const w = p.wear||{};
+  const w = p.wear||{}, X = GEAR(), g = garment(base,fy), bk = X.back?.[w.back], bd = X.body?.[w.body];
   return `<svg viewBox="0 0 120 130" class="petsvg" xmlns="http://www.w3.org/2000/svg">
    <ellipse cx="60" cy="124" rx="40" ry="5" fill="rgba(0,0,0,.12)"/>
-   <g class="body">${body}${face(fx,fy,p,mood)}
-   ${w.neck?wearNeck(w.neck,fy):""}${w.face?wearFace(w.face,fx,fy):""}${w.hat?wearHat(w.hat,headTop):""}</g>
+   <g class="body">${bk?.b||""}${body}${bd?bd(g,ART.TINT[w.tint]||ART.TINT.rojo):""}${bk?.f?bk.f(g):""}${face(fx,fy,p,mood)}
+   ${w.neck?wearNeck(w.neck,fy):""}${w.face?wearFace(w.face,fx,fy):""}${w.hat?wearHat(w.hat,headTop):""}${X.hand?.[w.hand]||""}</g>
    ${extra||""}</svg>`;
+}
+// market.js adds more things to wear in ART.GEARX
+const GEAR = () => (typeof ART==="undefined"||!ART.GEARX) ? {} : ART.GEARX;
+// the lower half of each body, where shirts and dresses go
+function garment(base, fy){
+  const G = {
+    nigiri:{y:95,l:18.6,r:101.4,b:116,p:"M18.6 95 Q60 104 101.4 95 A34 34 0 0 1 70 116 H50 A34 34 0 0 1 18.6 95z"},
+    onigiri:{y:88,l:15,r:105,b:118,p:"M15 88 Q60 98 105 88 L106 90 Q112 116 88 118 H32 Q8 116 14 90z"},
+    maki:{y:93,l:14,r:106,b:118,p:"M14 93 Q60 102 106 93 V98 A20 20 0 0 1 86 118 H34 A20 20 0 0 1 14 98z"},
+    mochi:{y:93,l:10.7,r:109.3,b:120,p:"M10.7 93 Q60 102 109.3 93 C107 113 88 120 60 120 C32 120 13 113 10.7 93z"}
+  }[base]||{y:fy+17,l:14,r:106,b:118,p:""};
+  // half width of the body at a given height below the neckline
+  const half = d => { const y=G.y+d, t=base==="nigiri"?10+Math.sqrt(Math.max(0,34*34-(y-82)**2)):base==="mochi"?49.5-Math.max(0,y-98)**1.55*.36:base==="maki"?(y<98?46:26+Math.sqrt(Math.max(0,400-(y-98)**2))):47-Math.max(0,y-104)**1.6*.25; return Math.max(8,t); };
+  G.band = (d,h,c) => { const a=half(d+2)-.6, z=half(d+h)-.6; return `<path d="M${60-a} ${G.y+d} Q60 ${G.y+d+7} ${60+a} ${G.y+d} L${60+z} ${G.y+d+h} Q60 ${G.y+d+h+7} ${60-z} ${G.y+d+h}z" fill="${c}"/>`; };
+  G.sides = c => `<path d="M${G.l} ${G.y} q8 3 13 3.6 V${G.b-6} Q${G.l+4} ${G.b-10} ${G.l} ${G.y}z M${G.r} ${G.y} q-8 3 -13 3.6 V${G.b-6} Q${G.r-4} ${G.b-10} ${G.r} ${G.y}z" fill="${c}"/>`;
+  return G;
 }
 function wearHat(id, y){
   switch(id){
@@ -76,19 +92,22 @@ function wearHat(id, y){
     case "hachimaki": return `<rect x="16" y="${y+30}" width="88" height="9" rx="4" fill="#fff" stroke="#e2475c" stroke-width="1.5"/><circle cx="60" cy="${y+34.5}" r="3.5" fill="#e2475c"/><path d="M104 ${y+34} l10 -6 l-2 10z" fill="#fff" stroke="#e2475c"/>`;
     case "corona": return `<path d="M36 ${y+8} l6 -20 l9 12 l9 -18 l9 18 l9 -12 l6 20z" fill="#ffd65a" stroke="#e0a800" stroke-width="1.5"/>`;
     case "orejas": return `<path d="M30 ${y+14} l-4 -26 l18 14z M90 ${y+14} l4 -26 l-18 14z" fill="#fff" stroke="#f0a0b5" stroke-width="2"/><path d="M31 ${y+8} l-2 -12 l8 7z M89 ${y+8} l2 -12 l-8 7z" fill="#ffc4d6"/>`;
-  } return "";
+    case "boina": return `<path d="M24 ${y+12} Q16 ${y-10} 58 ${y-12} Q104 ${y-12} 98 ${y+8} Q80 ${y+16} 34 ${y+16}z" fill="#c83248"/><path d="M34 ${y+16} Q62 ${y+8} 92 ${y+10}" stroke="#8f1f33" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M60 ${y-12} q2 -7 7 -8" stroke="#8f1f33" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+    case "galera": return `<ellipse cx="60" cy="${y+10}" rx="42" ry="7" fill="#2b2b3a"/><path d="M36 ${y+9} L33 ${y-20} H87 L84 ${y+9}z" fill="#3a3a4e"/><ellipse cx="60" cy="${y-20}" rx="27" ry="5" fill="#4a4a60"/><path d="M35 ${y+1} Q60 ${y+8} 85 ${y+1} V${y+8} Q60 ${y+14} 35.6 ${y+8}z" fill="#e2475c"/>`;
+  } return GEAR().hat?.[id]?.(y)||"";
 }
 function wearNeck(id, fy){
   const y = fy+20;
+  if(id==="capa") return `<path d="M20 ${y-2} Q4 ${y+16} 2 124 Q14 118 22 124 L30 ${y+4}z M100 ${y-2} Q116 ${y+16} 118 124 Q106 118 98 124 L90 ${y+4}z" fill="#e2475c"/><path d="M22 ${y-2} Q60 ${y+12} 98 ${y-2}" stroke="#e2475c" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="60" cy="${y+6}" r="6" fill="#ffd23f" stroke="#e0a800"/>`;
   if(id==="bufanda") return `<path d="M22 ${y} Q60 ${y+12} 98 ${y} l0 8 Q60 ${y+20} 22 ${y+8}z" fill="#e2475c"/><rect x="74" y="${y+6}" width="10" height="20" rx="3" fill="#c83248"/>`;
   if(id==="mono") return `<path d="M60 ${y+4} l-14 -8 v16z M60 ${y+4} l14 -8 v16z" fill="#7ec4ff"/><circle cx="60" cy="${y+4}" r="4" fill="#5aa8ee"/>`;
   if(id==="collar") return `<path d="M30 ${y} Q60 ${y+10} 90 ${y}" stroke="#9b7fe0" stroke-width="4" fill="none"/><circle cx="60" cy="${y+8}" r="5" fill="#ffd65a" stroke="#e0a800"/>`;
-  return "";
+  return GEAR().neck?.[id]?.(y)||"";
 }
 function wearFace(id, fx, fy){
   if(id==="anteojos") return `<g fill="none" stroke="#3a2a2a" stroke-width="2"><circle cx="${fx-13}" cy="${fy}" r="9"/><circle cx="${fx+13}" cy="${fy}" r="9"/><path d="M${fx-4} ${fy} h8"/></g>`;
   if(id==="lentes") return `<g><rect x="${fx-25}" y="${fy-7}" width="20" height="13" rx="5" fill="#2b2b3a"/><rect x="${fx+5}" y="${fy-7}" width="20" height="13" rx="5" fill="#2b2b3a"/><path d="M${fx-5} ${fy-2} h10" stroke="#2b2b3a" stroke-width="2.5"/></g>`;
-  return "";
+  return GEAR().face?.[id]?.(fx,fy)||"";
 }
 
 // ---------- residents ----------
@@ -103,8 +122,30 @@ const NPCS = {
   panda:{name:"Tomás", draw:()=>animal("#ffffff","#f2f2f2","panda")},
   maki:{name:"Martín", draw:()=>pet({base:"maki",top:"palta",eyes:"brillo",wear:{neck:"bufanda"}},"ok")},
   ramon:{name:"Don Ramón", draw:()=>animal("#9a9a9a","#ececec","round").replace("</svg>",`<path d="M28 44 q32 -40 64 0z" fill="#ffd23f"/><rect x="22" y="40" width="76" height="7" rx="3.5" fill="#f5c400"/><rect x="56" y="16" width="8" height="26" rx="3" fill="#f5c400"/></svg>`)},
-  nigiri:{name:"Graciela", draw:()=>pet({base:"nigiri",top:"tamago",eyes:"feliz",wear:{hat:"flor"}},"happy")}
+  nigiri:{name:"Graciela", draw:()=>pet({base:"nigiri",top:"tamago",eyes:"feliz",wear:{hat:"flor"}},"happy")},
+  coco:{name:"Coco", draw:()=>carpincho()},
+  quique:{name:"Quique", draw:()=>pinguino()}
 };
+function carpincho(){ return `<svg viewBox="0 0 120 130" class="petsvg"><ellipse cx="60" cy="124" rx="42" ry="5" fill="rgba(0,0,0,.12)"/>
+   <ellipse cx="42" cy="120" rx="10" ry="6" fill="#7a4e30"/><ellipse cx="78" cy="120" rx="10" ry="6" fill="#7a4e30"/>
+   <ellipse cx="60" cy="90" rx="46" ry="34" fill="#a9744a"/><ellipse cx="32" cy="30" rx="8" ry="9" fill="#7a4e30"/><ellipse cx="88" cy="30" rx="8" ry="9" fill="#7a4e30"/>
+   <path d="M28 46 Q28 26 60 26 Q92 26 92 46 V76 Q92 94 60 94 Q28 94 28 76z" fill="#b9824f"/><path d="M36 66 Q36 56 60 56 Q84 56 84 66 V78 Q84 92 60 92 Q36 92 36 78z" fill="#8a5a38"/>
+   <circle cx="42" cy="48" r="4.5" fill="#3a2a2a"/><circle cx="78" cy="48" r="4.5" fill="#3a2a2a"/><circle cx="43.5" cy="46.5" r="1.5" fill="#fff"/><circle cx="79.5" cy="46.5" r="1.5" fill="#fff"/>
+   <ellipse cx="52" cy="65" rx="3" ry="4" fill="#3a2a2a"/><ellipse cx="68" cy="65" rx="3" ry="4" fill="#3a2a2a"/><path d="M50 79 q10 7 20 0" stroke="#3a2a2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+   <circle cx="60" cy="19" r="9" fill="#ff9a3c"/><path d="M60 10 q6 -7 12 -3 q-4 6 -12 3z" fill="#5bbf6a"/></svg>`; }
+function pinguino(){ return `<svg viewBox="0 0 120 130" class="petsvg"><ellipse cx="60" cy="124" rx="36" ry="5" fill="rgba(0,0,0,.12)"/>
+   <path d="M22 72 Q4 88 14 104 Q24 100 30 88z M98 72 Q116 88 106 104 Q96 100 90 88z" fill="#2f4a78"/>
+   <path d="M60 14 C94 14 100 52 100 82 C100 112 82 120 60 120 C38 120 20 112 20 82 C20 52 26 14 60 14z" fill="#3a5a90"/>
+   <path d="M60 40 C70 28 90 34 88 58 C94 80 92 114 60 114 C28 114 26 80 32 58 C30 34 50 28 60 40z" fill="#fff"/>
+   <circle cx="47" cy="56" r="5" fill="#3a2a2a"/><circle cx="73" cy="56" r="5" fill="#3a2a2a"/><circle cx="48.6" cy="54" r="1.7" fill="#fff"/><circle cx="74.6" cy="54" r="1.7" fill="#fff"/>
+   <path d="M50 66 Q60 60 70 66 Q60 78 50 66z" fill="#ff9a3c"/><ellipse cx="38" cy="68" rx="6" ry="3.5" fill="#ffb3c1"/><ellipse cx="82" cy="68" rx="6" ry="3.5" fill="#ffb3c1"/>
+   <ellipse cx="46" cy="121" rx="12" ry="5" fill="#ff9a3c"/><ellipse cx="74" cy="121" rx="12" ry="5" fill="#ff9a3c"/><path d="M26 84 Q60 98 94 84 l0 9 Q60 107 26 93z" fill="#e2475c"/></svg>`; }
+// little animals that live at home
+function mascota(id){
+  if(id==="churro") return `<svg viewBox="0 0 120 130" class="petsvg"><ellipse cx="60" cy="124" rx="34" ry="5" fill="rgba(0,0,0,.12)"/><path d="M92 92 Q112 84 106 66" stroke="#e8b47a" stroke-width="9" fill="none" stroke-linecap="round"/><ellipse cx="62" cy="100" rx="34" ry="22" fill="#e8b47a"/><ellipse cx="44" cy="119" rx="9" ry="6" fill="#fff6ea"/><ellipse cx="78" cy="119" rx="9" ry="6" fill="#fff6ea"/>
+    <circle cx="52" cy="66" r="30" fill="#f3c790"/><path d="M26 46 Q10 56 18 86 Q30 82 32 58z M78 46 Q94 56 86 86 Q74 82 72 58z" fill="#a9744a"/><ellipse cx="52" cy="78" rx="16" ry="12" fill="#fff6ea"/><circle cx="42" cy="62" r="4" fill="#3a2a2a"/><circle cx="62" cy="62" r="4" fill="#3a2a2a"/><ellipse cx="52" cy="73" rx="5" ry="3.5" fill="#3a2a2a"/><path d="M46 80 q6 5 12 0" stroke="#3a2a2a" stroke-width="2" fill="none"/><path d="M50 83 q2 9 6 0z" fill="#ff8fab"/><path d="M32 92 Q52 102 72 92" stroke="#e2475c" stroke-width="5" fill="none"/><circle cx="52" cy="99" r="4" fill="#ffd23f"/></svg>`;
+  return `<svg viewBox="0 0 120 130" class="petsvg"><ellipse cx="60" cy="124" rx="34" ry="5" fill="rgba(0,0,0,.12)"/><path d="M90 104 Q116 96 104 66 Q102 58 94 62" stroke="#c9b8e8" stroke-width="9" fill="none" stroke-linecap="round"/><ellipse cx="60" cy="102" rx="32" ry="20" fill="#dccbf3"/><ellipse cx="44" cy="119" rx="8" ry="5" fill="#fff"/><ellipse cx="76" cy="119" rx="8" ry="5" fill="#fff"/>
+    <path d="M28 54 L30 26 L50 42z M84 54 L82 26 L62 42z" fill="#dccbf3"/><path d="M33 44 L34 33 L43 41z M79 44 L78 33 L69 41z" fill="#ffc4d6"/><ellipse cx="56" cy="66" rx="32" ry="27" fill="#e9defa"/><circle cx="44" cy="64" r="4.5" fill="#3a2a2a"/><circle cx="68" cy="64" r="4.5" fill="#3a2a2a"/><circle cx="45.5" cy="62.5" r="1.5" fill="#fff"/><circle cx="69.5" cy="62.5" r="1.5" fill="#fff"/><path d="M53 73 h6 l-3 3z" fill="#ff8fab"/><path d="M50 79 q3 3 6 -1 q3 4 6 1" stroke="#3a2a2a" stroke-width="1.8" fill="none"/><path d="M20 70 h13M20 77 h13M79 70 h13M79 77 h13" stroke="#b9a2dd" stroke-width="1.5"/></svg>`; }
 function animal(fur, belly, kind){
   let ears = "";
   if(kind==="fox") ears = `<path d="M28 40 L22 6 L52 28z M92 40 L98 6 L68 28z" fill="${fur}"/><path d="M30 30 L27 14 L42 26z M90 30 L93 14 L78 26z" fill="#3a2a2a"/>`;
@@ -237,10 +278,11 @@ const ITEMS = {
   baldosa:I(`<rect x="8" y="8" width="20" height="20" fill="#f4f0e6" stroke="#cfc6b4"/><rect x="32" y="8" width="20" height="20" fill="#e0d8c8" stroke="#cfc6b4"/><rect x="8" y="32" width="20" height="20" fill="#e0d8c8" stroke="#cfc6b4"/><rect x="32" y="32" width="20" height="20" fill="#f4f0e6" stroke="#cfc6b4"/>`),
   caja:I(`<path d="M8 24 h44 v28 h-44z" fill="#d9a066"/><path d="M8 24 l6 -10 h32 l6 10z" fill="#e8b47a"/><path d="M30 24 v28" stroke="#a06a40" stroke-width="2"/><rect x="24" y="30" width="12" height="6" rx="2" fill="#fff" opacity=".6"/>`),
   peluche:I(`<circle cx="30" cy="36" r="16" fill="#e8b47a"/><circle cx="18" cy="22" r="6" fill="#e8b47a"/><circle cx="42" cy="22" r="6" fill="#e8b47a"/><circle cx="24" cy="34" r="2" fill="#333"/><circle cx="36" cy="34" r="2" fill="#333"/><ellipse cx="30" cy="40" rx="5" ry="4" fill="#fff3e4"/><circle cx="30" cy="39" r="1.6" fill="#333"/>`),
+  bola:I(`<path d="M30 2 v10" stroke="#888" stroke-width="2"/><circle cx="30" cy="32" r="20" fill="#b9a2f0"/><g stroke="#fff" stroke-width="1.5" fill="none" opacity=".8"><path d="M11 26 H49 M10 34 H50 M14 42 H46 M30 12 V52 M20 15 Q12 32 20 49 M40 15 Q48 32 40 49"/></g><rect x="20" y="20" width="8" height="6" fill="#ffd23f"/><rect x="32" y="28" width="8" height="6" fill="#ff8fab"/><rect x="22" y="36" width="8" height="6" fill="#8fd3f4"/><path d="M50 8 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffd23f"/>`),
   // clothes previews reuse wear drawings on a mini pet
 };
-function wearPreview(slot, id){
-  const w = {}; w[slot]=id;
+function wearPreview(slot, id, tint){
+  const w = {tint}; w[slot]=id;
   return pet({base:"mochi",color:"blanco",eyes:"punto",wear:w},"ok");
 }
 
@@ -310,6 +352,22 @@ const SCENES = {
     <g fill="#b8b0a0">${[60,300].map(x=>`<rect x="${x-8}" y="320" width="16" height="40"/><rect x="${x-16}" y="308" width="32" height="14" rx="3"/><path d="M${x-18} 308 L${x} 294 L${x+18} 308z"/>`).join("")}</g>
     <path d="M140 480 L160 290 H200 L220 480z" fill="#d6cbb4"/>
    </svg>`,
+  plaza: () => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
+    ${sky("#bfe6fb","#fdf1dc")}${cloud(60,50,.9)}${cloud(250,80,.7)}
+    <path d="M0 236 Q90 200 180 226 Q270 200 360 236 V300 H0z" fill="#8fcf6a"/>
+    ${[[52,250],[308,250]].map(([x,y])=>`<g transform="translate(${x} ${y})"><path d="M-5 10 Q-2 -40 -16 -62 M4 10 Q4 -40 20 -58" stroke="#7a5a4a" stroke-width="8" fill="none" stroke-linecap="round"/><g fill="#a78bea"><circle cx="-26" cy="-72" r="24"/><circle cx="6" cy="-92" r="28"/><circle cx="32" cy="-68" r="24"/><circle cx="2" cy="-62" r="22"/></g><g fill="#c6b3f5"><circle cx="-14" cy="-88" r="10"/><circle cx="18" cy="-96" r="9"/><circle cx="30" cy="-74" r="8"/></g></g>`).join("")}
+    <rect y="262" width="360" height="218" fill="#f0dfbd"/><ellipse cx="180" cy="350" rx="150" ry="72" fill="#e6cf9f"/><ellipse cx="180" cy="350" rx="118" ry="54" fill="#f0dfbd"/>
+    <g transform="translate(180 236)"><ellipse cx="0" cy="34" rx="58" ry="16" fill="#b8b0a0"/><ellipse cx="0" cy="30" rx="48" ry="11" fill="#8fd6f2"/><rect x="-7" y="-14" width="14" height="42" fill="#c8c0b0"/><ellipse cx="0" cy="-14" rx="26" ry="7" fill="#b8b0a0"/><ellipse cx="0" cy="-16" rx="20" ry="4.5" fill="#8fd6f2"/><path d="M0 -18 q-22 -30 -34 8 M0 -18 q22 -30 34 8 M0 -18 v-20" stroke="#cfeeff" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+    <g fill="#c6b3f5">${[[40,300],[80,330],[290,310],[330,350],[60,430],[250,440],[140,460]].map(([x,y])=>`<ellipse cx="${x}" cy="${y}" rx="5" ry="3"/>`).join("")}</g>
+   </svg>`,
+  playa: () => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
+    ${sky("#8fd9f7","#fff1cf")}<circle cx="292" cy="70" r="30" fill="#ffd95a"/>${cloud(50,60,1)}${cloud(180,40,.7)}
+    <rect y="150" width="360" height="120" fill="#46b4d8"/><g stroke="#bfeaf7" stroke-width="4" fill="none" stroke-linecap="round"><path d="M20 180 q14 -8 28 0 t28 0M210 172 q14 -8 28 0 t28 0M110 210 q14 -8 28 0 t28 0M290 220 q14 -8 28 0"/></g>
+    <path d="M0 262 Q60 246 120 262 T240 262 T360 258 V290 H0z" fill="#dff5fb"/><path d="M0 274 Q60 260 120 274 T240 274 T360 270 V480 H0z" fill="#f7dfa6"/>
+    <g fill="#e9cb87">${[[40,320],[110,360],[250,330],[320,400],[180,430],[70,450],[290,460]].map(([x,y])=>`<ellipse cx="${x}" cy="${y}" rx="16" ry="4"/>`).join("")}</g>
+    <g transform="translate(46 330)"><path d="M0 0 Q10 -70 -4 -120" stroke="#a9744a" stroke-width="11" fill="none" stroke-linecap="round"/><g fill="#4fae5a"><path d="M-4 -122 q-44 -18 -54 18 q30 -14 54 -18z"/><path d="M-4 -122 q46 -24 62 12 q-36 -14 -62 -12z"/><path d="M-4 -122 q-20 -46 -52 -26 q30 6 52 26z"/><path d="M-4 -122 q24 -46 54 -24 q-32 4 -54 24z"/></g><circle cx="-8" cy="-116" r="6" fill="#7a4e30"/><circle cx="4" cy="-114" r="6" fill="#7a4e30"/></g>
+    <g transform="translate(300 330)"><path d="M0 0 V-70" stroke="#a06a40" stroke-width="5"/><path d="M-46 -62 Q0 -112 46 -62z" fill="#ff8fab"/><path d="M-16 -62 Q-10 -92 0 -87 Q10 -92 16 -62z" fill="#fff"/></g>
+   </svg>`,
   market: () => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
     ${sky("#ffe7a3","#fff6dc")}${cloud(260,50,.8)}
     ${[[10,"#ef4b5c"],[130,"#4b8cef"],[250,"#5bbf6a"]].map(([x,c])=>`<g><rect x="${x}" y="150" width="100" height="150" fill="#f4e4c8"/><path d="M${x-6} 150 h112 l-8 -40 h-96z" fill="${c}"/><g fill="#fff">${[0,1,2,3,4].map(i=>`<path d="M${x-6+i*22.4} 150 h11.2 l-2 -40 h-9z"/>`).join("")}</g><path d="M${x-6} 150 ${[0,1,2,3,4].map(i=>`q11.2 14 22.4 0`).join(" ")}" fill="${c}"/><rect x="${x}" y="250" width="100" height="14" fill="#c08a5a"/></g>`).join("")}
@@ -327,7 +385,9 @@ const MAPICON = {
   pond:`<svg viewBox="0 0 60 60"><ellipse cx="30" cy="34" rx="26" ry="18" fill="#7fc8e8"/><path d="M20 34 q8 -8 16 0 q-8 8 -16 0z M36 34 l6 -5 v10z" fill="#ff9a3c"/></svg>`,
   bamboo:`<svg viewBox="0 0 60 60"><g fill="#6fbf5a"><rect x="12" y="6" width="8" height="50"/><rect x="26" y="2" width="8" height="54"/><rect x="40" y="8" width="8" height="48"/></g><g fill="#4f9a40"><rect x="12" y="24" width="8" height="3"/><rect x="26" y="18" width="8" height="3"/><rect x="40" y="30" width="8" height="3"/></g></svg>`,
   temple:`<svg viewBox="0 0 60 60"><g fill="#c83248"><rect x="6" y="12" width="48" height="6" rx="2"/><rect x="10" y="20" width="40" height="4"/><rect x="14" y="18" width="6" height="38"/><rect x="40" y="18" width="6" height="38"/></g></svg>`,
+  plaza:`<svg viewBox="0 0 60 60"><ellipse cx="30" cy="48" rx="26" ry="8" fill="#e6cf9f"/><path d="M14 46 V28 M46 46 V28" stroke="#7a5a4a" stroke-width="4"/><circle cx="14" cy="22" r="12" fill="#a78bea"/><circle cx="46" cy="22" r="12" fill="#c6b3f5"/><ellipse cx="30" cy="44" rx="12" ry="4.5" fill="#8fd6f2" stroke="#b8b0a0" stroke-width="2"/><path d="M30 42 q-8 -14 -10 0 M30 42 q8 -14 10 0 M30 42 v-12" stroke="#5bb8e0" stroke-width="2.5" fill="none"/></svg>`,
+  playa:`<svg viewBox="0 0 60 60"><path d="M4 34 h52 q0 18 -26 18 q-26 0 -26 -18z" fill="#f7dfa6"/><path d="M4 36 q6 -6 13 0 t13 0 t13 0 t13 0 v-6 h-52z" fill="#46b4d8"/><path d="M34 46 V16" stroke="#a06a40" stroke-width="3"/><path d="M14 22 Q34 -4 54 22z" fill="#ff8fab"/><path d="M27 22 Q30 6 34 8 Q38 6 41 22z" fill="#fff"/></svg>`,
   market:`<svg viewBox="0 0 60 60"><rect x="8" y="26" width="44" height="28" fill="#f4e4c8"/><path d="M4 26 h52 l-4 -14 h-44z" fill="#5bbf6a"/><path d="M14 26 l-1 -14 M26 26 v-14 M38 26 v-14 M50 26 l1 -14" stroke="#fff" stroke-width="4"/></svg>`
 };
-return {pet, animal, NPCS, ITEMS, COLORS, BODY_COLORS, TOPPINGS, SCENES, MAPICON, wearPreview, wearHat, wearNeck, wearFace};
+return {pet, animal, mascota, NPCS, ITEMS, COLORS, BODY_COLORS, TOPPINGS, SCENES, MAPICON, wearPreview, wearHat, wearNeck, wearFace};
 })();

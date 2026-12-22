@@ -36,6 +36,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), calls = (pl, m) => p.ev
 const shot = n => p.screenshot({ path: `test/shots/${n}.png` });
 await p.goto(url); await sleep(800); await shot("1-creator");
 await p.click("#done"); await sleep(1500); await shot("2-home");
+await p.evaluate(() => __mm.closeSheet());
 assert(await p.evaluate(() => !!__mm.G().pets.es), "pet created");
 await p.evaluate(() => { __mm.openSettings(); document.querySelector("#s-test").click(); }); await sleep(200);
 let sp = await calls("TextToSpeech", "speak"); assert(sp.length, "spoke"); assert.equal(sp.at(-1)[2].voice, 1, "latin american voice, original index");
@@ -60,6 +61,11 @@ await p.evaluate(() => MM.hidden()); await sleep(300); const pend = await p.eval
 assert((await calls("Filesystem", "writeFile")).length, "auto backup");
 // back button
 await p.evaluate(() => { __mm.closeSheet(); __mm.enterRoom("map"); }); await sleep(300); await p.evaluate(() => __emit("App", "backButton", {})); await sleep(300); assert.equal(await p.evaluate(() => __mm.room()), "home");
+// levels: only words with a long interval count, the gift opens the plaza, the level never drops
+const lv = await p.evaluate(() => { const S = __mm.S(), v = LANGS.es.vocab, D = 864e5, now = Date.now(); const put = (n, ivl) => v.slice(0, n).forEach(x => { S.cards[x.id + "|r"] = { ivl, due: now + ivl * D, reps: 3, last: now }; });
+  put(30, 3); __mm.levelCheck(); const a = __mm.playerLv(); put(10, 8); __mm.levelCheck(); return [a, __mm.playerLv(), __mm.partyOpen()]; });
+assert.deepEqual(lv, [1, 2, true]); await sleep(300); await p.click("#lvopen"); await sleep(700); await shot("9-level-gift"); await p.click("#lvgo"); await sleep(400); assert.equal(await p.evaluate(() => __mm.room()), "plaza"); assert(await p.evaluate(() => __mm.actors().length >= 2), "islanders"); await shot("10-plaza");
+assert.equal(await p.evaluate(() => { for (const k in __mm.S().cards) __mm.S().cards[k].ivl = 1; __mm.levelCheck(); return __mm.playerLv(); }), 2);
 // packs + update check
 await p.evaluate(() => { __mm.closeSheet(); return MM.checkOnline(true); }); await p.reload(); await sleep(800);
 assert(await p.evaluate(() => LANGS.es.vocab.some(v => v.es === "la palabrita bnueva"))); assert.equal(await p.evaluate(() => LANGS.es.vocab.filter(v => v.es === "hola").length), 1);
@@ -71,4 +77,12 @@ await p.evaluate(() => { document.querySelector("#n-text").value = "zzz"; docume
 await p.evaluate(t => { document.querySelector("#n-text").value = t; document.querySelector("#n-read").click(); }, JSON.stringify(bk)); await p.$eval("#n-conf", e => e.scrollIntoView()); await shot("7-restore");
 await Promise.all([p.waitForNavigation(), p.click("#n-go")]); await sleep(800);
 assert.equal(await p.evaluate(() => __mm.G().coins), 777); assert(await p.evaluate(() => JSON.stringify(STORIES).includes("Beto") && !JSON.stringify(STORIES).includes("Nico"))); await shot("8-restored");
+// market, cooking with bought ingredients, and the objects that teach
+const mk = await p.evaluate(() => { __mm.closeSheet(); const g = __mm.G(); g.coins = 500; g.house = { ...(g.house || {}), rooms: ["sala", "cocina"] }; __mm.openCook(); const q = s => document.querySelector("#sh-body " + s);
+  q('[data-r="licuado"]').click(); const missing = !!q("#cbuy"); q("#cbuy").click(); const coins = g.coins, ready = !!q("#cgo"), sugar = g.fridge.azucar; q('#cl0').click(); q('[data-ct="horno"]').click(); const locked = !q('[data-r="pizza"]') && !q('[data-buyr="pizza"]'); g.furn.push({ u: "h1", id: "horno", room: null, x: 50, y: 70 }); q('[data-ct="horno"]').click(); const open = !!q('[data-buyr="pizza"]');
+  const L = LANGS.es, food = [...__mm.FURN, ...L.cook.recipes.map(r => r.dish), ...L.cook.pantry, ...L.market.meals, ...Object.values(L.market.food).flatMap(x => x.ids), ...Object.values(L.market.ing).flatMap(x => x.ids)];
+  return { missing, coins, ready, sugar, locked, open, noArt: food.filter(x => !ART.ITEMS[x] || !NAMES[x]), noName: Object.values(__mm.WEAR).flat().filter(x => !NAMES[x]), noPrice: food.filter(x => !(__mm.PRICES[x] >= 0) && !L.cook.recipes.some(r => r.dish === x) && !["agua", "arroz", "leche", "pan", "manzana", "banana"].includes(x)), hours: [L.hora(1, 0), L.hora(12, 45), L.hora(4, 30), L.num(1521)] }; });
+assert.deepEqual(mk, { missing: true, coins: 497, ready: true, sugar: 6, locked: true, open: true, noArt: [], noName: [], noPrice: [], hours: ["Es la una en punto", "Es la una menos cuarto", "Son las cuatro y media", "mil quinientos veintiuno"] });
+for (const o of ["openVinyl", "openPiano", "openBombo", "openClock", "openCalendar", "openGlobe", "openPicture", "openPeces", "openMirror"]) { await p.evaluate(o => { __mm.closeSheet(); __mm[o](); }, o); await sleep(60); assert(await p.$eval("#sh-body", e => e.children.length > 1), o); }
+await p.evaluate(() => { __mm.closeSheet(); __mm.openGuitar("guitarra"); }); assert(await p.$(".gline .now")); await p.evaluate(() => __mm.closeSheet());
 assert.deepEqual(errors, []); console.log("all checks passed"); await b.close(); srv.close();

@@ -8,6 +8,7 @@ const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const SPK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const MIC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+const ltr = s => "\u2066"+s+"\u2069", rtl = s => "\u2067"+s+"\u2069"; // keep ¡! and ?¿ in place inside mixed text
 function toast(t){ const el=$("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toast.h); toast.h=setTimeout(()=>el.classList.remove("on"),2400); }
 function dayStart(ts){ const d=new Date(ts - CUTOFF_H*HOUR); d.setHours(0,0,0,0); return d.getTime() + CUTOFF_H*HOUR; }
 function dayAt(ts,n){ const d=new Date(dayStart(ts)); d.setDate(d.getDate()+n); return d.getTime(); }
@@ -22,6 +23,7 @@ function similarity(a,b){ const A=norm(a).split(" "), B=norm(b).split(" ");
 const GKEY="mochi-mundo-v1";
 let G = {coins:30, lang:"es", pets:{}, fridge:{}, own:[], placed:[], wear:{}, daily:{}, met:{}, last:Date.now(), u:0};
 try{ const raw=localStorage.getItem(GKEY); if(raw) G={...G,...JSON.parse(raw)}; }catch(e){}
+const bootU=G.u||0; let cloudRead=false;
 let L = LANGS[G.lang] || LANGS.es;
 const SKEY = () => G.lang==="es" ? "che-hablemos-v1" : "che-hablemos-v1-"+G.lang;
 let S;
@@ -30,7 +32,7 @@ function loadS(){ S={cards:{}, custom:{}, days:{}, settings:{newPerDay:10, autop
 loadS();
 function saveS(){ try{ localStorage.setItem(SKEY(), JSON.stringify(S)); }catch(e){} }
 let gTimer=null;
-function saveG(){ G.u=Date.now(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){} clearTimeout(gTimer); gTimer=setTimeout(()=>cloudWrite("lists/meta/game",G),1500); }
+function saveG(){ G.u=Date.now(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){} clearTimeout(gTimer); gTimer=setTimeout(()=>{ if(cloudRead) cloudWrite("lists/meta/game",G); },1500); }
 const pet = () => G.pets[G.lang];
 const today = () => { const k=dayKey(Date.now()); return S.days[k]||(S.days[k]={n:0,nw:0,ok:0}); };
 const gday = () => { const k=dayKey(Date.now()); if(G.daily.k!==k) G.daily={k, chat:0, stories:[], srsBonus:false, fish:0, ramen:0}; return G.daily; };
@@ -62,14 +64,15 @@ async function initCloud(){
     for(const s of ds.docs){ const v=s.data(); if(!v||!v.k) continue; const m=S.days[v.k]||{}; S.days[v.k]={n:Math.max(m.n||0,v.n||0),nw:Math.max(m.nw||0,v.nw||0),ok:Math.max(m.ok||0,v.ok||0)}; }
     for(const s of cu.docs){ const v=s.data(); if(v&&v.id&&!S.custom[v.id]) S.custom[v.id]={...v}; }
     if(st.exists){ const v={...st.data()}; delete v.u; S.settings={...S.settings,...v}; }
-    if(gm.exists){ const v=gm.data(); if((v.u||0)>(G.u||0)){ G={...G,...JSON.parse(JSON.stringify(v))}; } }
+    if(gm.exists){ const v=gm.data(); if((v.u||0)>bootU){ G={...G,...JSON.parse(JSON.stringify(v))}; } }
+    const creatorOpen=creating; cloudRead=!(gm.metadata&&gm.metadata.fromCache&&!gm.exists);
     if(!fromCache){
       const ck=new Set(cs.docs.map(s=>s.data()&&s.data().k)); for(const k in S.cards) if(!ck.has(k)) cloudWrite(cardPath(k),{...S.cards[k],k});
       const uk=new Set(cu.docs.map(s=>s.data()&&s.data().id)); for(const k in S.custom) if(!uk.has(k)) putCustom(k);
       if(!gm.exists) cloudWrite("lists/meta/game",G);
     }
     saveS(); try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){}
-    phoneDaily(); questsTick(); renderHud(); if(!pet()) openCreator(true); else { decay(); enterRoom(room, true); }
+    phoneDaily(); questsTick(); renderHud(); if(!pet()) openCreator(true); else { if(creatorOpen) closeSheet(); decay(); enterRoom(room, true); if(creatorOpen) greetDay(); else if(!$("sheet").classList.contains("on")) levelCheck(); }
   }catch(e){ console.warn("cloud",e); }
 }
 
@@ -90,9 +93,10 @@ function useClaudeVoice(){ const pick=S.settings.voice||"auto"; if(pick==="claud
 const VP={pet:{v:"airy",p:1.6,r:1.05},mochiAbuela:{v:"rounded",p:.85,r:.9},chef:{v:"glassy",p:.8,r:1},tanuki:{v:"rounded",p:.6,r:.85},kitsune:{v:"airy",p:1.25,r:1.1},neko:{v:"glassy",p:1.4,r:1},rana:{v:"buttery",p:.95,r:1.15},usagi:{v:"airy",p:1.45,r:.95},panda:{v:"buttery",p:.7,r:.9},maki:{v:"glassy",p:.95,r:1.1},nigiri:{v:"rounded",p:1.15,r:.95},ramon:{v:"buttery",p:.65,r:.95},loc:{v:"glassy",p:1,r:1.05}};
 let speakerCtx=null, WHO_CACHE=null;
 function whoOf(svg){ if(!svg) return null; try{ if(pet()&&svg===petMini()) return "pet"; }catch(e){}
-  if(!WHO_CACHE){ WHO_CACHE={}; for(const k in ART.NPCS) WHO_CACHE[ART.NPCS[k].draw()]=k; WHO_CACHE[EXTRA_IC.radio]="loc"; }
+  if(!WHO_CACHE){ WHO_CACHE={}; for(const i of (L.islanders||[])) WHO_CACHE[i.svg]="i:"+i.n; for(const k in ART.NPCS) WHO_CACHE[ART.NPCS[k].draw()]=k; WHO_CACHE[EXTRA_IC.radio]="loc"; }
   return WHO_CACHE[svg]||null; }
-async function say(text, opts={}){
+async function say(text, opts={}){ SND.duck++; try{ return await sayRaw(text,opts); } finally{ SND.duck--; } }
+async function sayRaw(text, opts={}){
   const who = opts.who!==undefined ? opts.who : speakerCtx; const vp=VP[who]||{};
   const rate = (opts.rate || S.settings.rate || 1)*(vp.r||1); langOk = langOk || L.tts;
   if(useClaudeVoice()){
@@ -115,7 +119,7 @@ const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition || nu
 let srBlocked=false;
 const canListen = () => !!dict || (!!SRClass && !srBlocked);
 const KB_TIP="כאן אי אפשר להקליט מתוך האפליקציה. אפשר לדבר בכל זאת: לחצי על תיבת הכתיבה, ואז על המיקרופון במקלדת (Gboard), אחרי שמוסיפים לה ספרדית.";
-function stopListen(){ try{ dict&&dict.stop(); }catch(e){} try{ srec&&srec.stop(); }catch(e){} }
+function stopListen(){ setTimeout(()=>{ SND.mic=false; },400); try{ dict&&dict.stop(); }catch(e){} try{ srec&&srec.stop(); }catch(e){} }
 function listenBrowser(onFinal,onPartial,onState){
   if(!SRClass){ toast("הדפדפן הזה לא מאפשר הקלטה. נסי בכרום או בטלפון, או כתבי."); onState?.("idle"); return false; }
   try{ const r=new SRClass(); srec=r; r.lang=L.tts||"es-AR"; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
@@ -125,7 +129,8 @@ function listenBrowser(onFinal,onPartial,onState){
     r.start(); onState?.("listening"); return true;
   }catch(e){ toast("ההקלטה לא עבדה, נסי שוב או כתבי"); onState?.("idle"); return false; }
 }
-function listen(onFinal,onPartial,onState){
+function listen(onFinal,onPartial,onState0){
+  SND.mic=true; if(SND.ctx) mixTick(); const onState=(st,r)=>{ if(st==="idle") SND.mic=false; onState0?.(st,r); };
   if(!dict) return listenBrowser(onFinal,onPartial,onState);
   dictTarget={onFinal,onPartial,onState};
   if(!listen.wired){ listen.wired=true;
@@ -136,7 +141,7 @@ function listen(onFinal,onPartial,onState){
 
 // ================= coins =================
 function earn(n, el){
-  if(!n) return; G.coins+=n; saveG(); renderHud();
+  if(!n) return; G.coins+=n; saveG(); renderHud(); sfx("coin");
   const r=(el&&el.getBoundingClientRect&&el.getBoundingClientRect())||{left:innerWidth/2,top:innerHeight/2,width:0};
   const p=document.createElement("div"); p.className="coinpop"; p.textContent="+"+n; p.style.left=(r.left+r.width/2-10)+"px"; p.style.top=(r.top-10)+"px";
   document.body.appendChild(p); setTimeout(()=>p.remove(),1000);
@@ -197,7 +202,7 @@ function bump(k,v){ const n=pet().needs; n[k]=clamp(n[k]+v,0,100); n.t=Date.now(
 
 // ================= HUD =================
 function renderHud(){
-  $("coins").textContent=G.coins; renderPhoneBadge();
+  $("coins").textContent=G.coins; renderPhoneBadge(); renderLvBar();
   const p=pet(); $("needs").innerHTML = p&&p.needs ? NEEDS.map(([k,he,c])=>`<div class="need" title="${he}"><span>${he}</span><div class="m"><i style="width:${Math.round(p.needs[k])}%;background:${p.needs[k]<25?"var(--bad)":c}"></i></div></div>`).join("") : "";
 }
 
@@ -213,8 +218,12 @@ const ROOMS = {
     {id:"temple",x:72,y:74,ic:"temple",t:R("El templo","המקדש: שיחה"),go:"temple"},
     {id:"market",x:50,y:90,ic:"market",t:R("El mercado","השוק"),go:"market"},
     {id:"barrio",x:50,y:44,ic:"barrio",t:R("El barrio","השכונה: לבקר חברים"),go:"barrio"},
-    {id:"club",x:50,y:66,ic:"mate",t:R("El club del mate","מועדון המאטה: האזנה"),go:"club"}]},
-  club:{scene:"home", look:["#fff3e0","#ffe6c4","#a87452","#8e5f40"], title:R("El club del mate","מועדון המאטה"), floor:[66,92], start:[30,88], npc:{id:"panda",x:62,y:78,act:()=>openListen("ronda")}, decor2:[["alfombra",50,88],["sillon",82,70],["guitarra",14,64],["tocadiscos",84,48]], spots:[{id:"radio",x:22,y:40,ic:"radio",t:R("Radio Che","רדיו: האזנה"),act:()=>openListen("radio")},{id:"ronda",x:62,y:52,ic:"mate",t:R("la ronda","סבב מאטה"),act:()=>openListen("ronda")},{id:"door",x:10,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
+    {id:"club",x:50,y:66,ic:"mate",t:R("El club del mate","מועדון המאטה: האזנה"),go:"club"},
+    {id:"plaza",x:47,y:16,ic:"plaza",t:R("La plaza","הכיכר: משחק זיכרון"),go:"plaza"},
+    {id:"playa",x:87,y:91,ic:"playa",t:R("La playa","החוף: ציד אוצרות"),go:"playa"}]},
+  plaza:{scene:"plaza", title:R("La plaza","הכיכר"), floor:[64,95], start:[30,92], npc:{id:"coco",x:66,y:74,act:()=>openMemo()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  playa:{scene:"playa", title:R("La playa","החוף"), floor:[62,95], start:[40,92], npc:{id:"quique",x:62,y:74,act:()=>openTesoro()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  club:{scene:"home", look:["#fff3e0","#ffe6c4","#a87452","#8e5f40"], title:R("El club del mate","מועדון המאטה"), floor:[66,92], start:[30,88], npc:{id:"panda",x:62,y:78,act:()=>openListen("ronda")}, decor2:[["alfombra",50,88],["sillon",84,70],["guitarra",12,62],["tocadiscos",84,48],["reloj",42,24],["bandoneon",36,62]], spots:[{id:"radio",x:22,y:40,ic:"radio",t:R("Radio Che","רדיו: האזנה"),act:()=>openListen("radio")},{id:"ronda",x:62,y:52,ic:"mate",t:R("la ronda","סבב מאטה"),act:()=>openListen("ronda")},{id:"door",x:10,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   barrio:{scene:"barrio", title:R("El barrio","השכונה"), floor:[70,82], start:[50,76], spots:[{id:"door",x:50,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   home:{scene:"home", title:R("Mi casa","הבית שלי"), floor:[66,90], start:[36,82], spots:[
     {id:"fridge",x:14,y:52,ic:"leche",t:R("la heladera","מקרר: להאכיל"),act:()=>care("food")},
@@ -237,7 +246,9 @@ const NPC_LINES = {
   tanuki:[["Sentate, que te cuento una historia.","שבי, אני אספר לך סיפור."],["¿Te gustan los cuentos? Tengo un montón.","את אוהבת סיפורים? יש לי המון."]],
   kitsune:[["¡Hola! ¿Charlamos un rato?","היי! נדבר קצת?"],["Contame, ¿qué hiciste hoy?","ספרי לי, מה עשית היום?"]],
   panda:[["¡Hola! ¿Tomamos unos mates?","היי! נשתה קצת מאטה?"],["Sentate, que la ronda recién empieza.","שבי, הסבב רק מתחיל."]],
-  neko:[["¡Buenas! ¿Qué vas a llevar?","שלום! מה תיקחי?"],["Hoy tenemos cosas re lindas.","היום יש לנו דברים ממש יפים."]]
+  neko:[["¡Buenas! ¿Qué vas a llevar?","שלום! מה תיקחי?"],["Hoy tenemos cosas re lindas.","היום יש לנו דברים ממש יפים."]],
+  coco:[["¿Jugamos al Memotest?","נשחק במשחק הזיכרון?"],["Tranqui, sentate un rato en la plaza.","בנחת, שבי קצת בכיכר."]],
+  quique:[["¡Hay tesoros en la arena!","יש אוצרות בחול!"],["¿Tenés una pala? Vamos a cavar.","יש לך את? בואי נחפור."]]
 };
 const EXTRA_IC = {
   bath:`<svg viewBox="0 0 60 60"><path d="M6 30 h48 v8 q0 14 -14 14 h-20 q-14 0 -14 -14z" fill="#fff" stroke="#bfe4fb" stroke-width="3"/><circle cx="20" cy="24" r="6" fill="#e6f6ff"/><circle cx="30" cy="20" r="8" fill="#e6f6ff"/><circle cx="40" cy="25" r="6" fill="#e6f6ff"/><path d="M48 30 V10 h-8" stroke="#aaa" stroke-width="3" fill="none"/></svg>`,
@@ -267,11 +278,11 @@ function getRoom(id){
     return {scene:"home", look:P.wall, title:R("La casa de "+nm, "הבית של "+P.he), floor:[66,90], start:[26,86], npc:{id:n,x:62,y:78,act:()=>openVisit(n)}, decor:P.decor, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לשכונה"),go:"barrio"}]}; }
   return null;
 }
-const PEOPLE_DECOR={maki:[["tele",70,48],["sillon",30,70],["alfombra",50,84]],nigiri:[["mesa",30,66],["florero",30,56],["cuadro",70,26]],usagi:[["planta",20,60],["cerezo",80,58],["almohadon",40,86]],panda:[["bonsai",22,66],["kotatsu",70,74],["farol",82,52]],kitsune:[["linterna",30,22],["estante",80,56],["reloj",50,24]],tanuki:[["estante",20,56],["linterna",74,22],["kotatsu",34,74]]};
+const PEOPLE_DECOR={maki:[["tele",80,46],["calendario",20,30],["bombo",20,66],["sillon",40,68],["alfombra",50,86]],nigiri:[["cucu",24,26],["cuadro",74,26],["mesa",28,66],["florero",28,54],["cafetera",86,58]],usagi:[["piano",22,62],["cuadro",50,26],["guitarra",88,56],["planta",8,56],["almohadon",40,88]],panda:[["reloj",50,24],["bonsai",16,60],["pava",36,60],["kotatsu",84,68],["farol",90,46]],kitsune:[["linterna",26,22],["reloj",50,24],["globoterraqueo",20,60],["estante",84,54],["espejo",40,60]],tanuki:[["linterna",78,20],["tocadiscos",22,58],["estante",86,54],["kotatsu",34,76],["bandoneon",42,58]]};
 let room="map", petPos=[50,62], busy=false, editMode=false;
 function enterRoom(id, instant){
   migrateHouse(); if(editMode) stopEdit(true); $("pet").querySelector(".bubble")?.remove(); clearTimeout(petBubble.h);
-  let R0=getRoom(id); if(!R0){ id="map"; R0=ROOMS.map; }
+  let R0=getRoom(id); if(!R0||areaLv(id)>playerLv()){ id="map"; R0=ROOMS.map; }
   room=id;
   $("view-dict").classList.remove("on");
   const navKey = id==="map"||id==="home" ? id : homeKey(id) ? "home" : "";
@@ -281,12 +292,16 @@ function enterRoom(id, instant){
   let html=`<div class="room-title"><span class="es" lang="es">${esc(R0.title.es)}</span>${esc(R0.title.he)}</div>`;
   const hk=homeKey(id);
   if(hk){ for(const f of G.furn.filter(f=>f.room===hk)) html+=furnEl(f); }
-  if(R0.decor2){ for(const [f,x,y] of R0.decor2) html+=`<div class="spot furn" style="left:${x}%;top:${y}%;pointer-events:none"><div class="ic">${ART.ITEMS[f]}</div></div>`; }
-  if(id.startsWith("visit-")){ for(const [f,x,y] of (PEOPLE_DECOR[id.slice(6)]||[])) html+=`<div class="spot furn" style="left:${x}%;top:${y}%;pointer-events:none"><div class="ic">${ART.ITEMS[f]}</div></div>`; }
+  if(R0.decor2){ for(const [f,x,y] of R0.decor2) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic">${itemPic(f)}</div></div>`; }
+  if(id.startsWith("visit-")){ for(const [f,x,y] of (PEOPLE_DECOR[id.slice(6)]||[])) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic">${itemPic(f)}</div></div>`; }
   let spots=R0.spots.slice();
   if(id==="home"){ spots=spots.concat([{id:"rooms",x:14,y:30,ic:"rooms",t:R("las habitaciones","חדרים בבית"),act:()=>openRooms()},{id:"deco",x:86,y:30,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()},{id:"cmd",x:50,y:40,ic:"cmd",t:R("¡Dale!","לתת לו הוראות"),act:()=>openCmd()}]); }
   if(id==="barrio"){ spots=Object.keys(L.people).map((n,i)=>({id:"h"+n,x:[20,50,80,20,50,80][i],y:[34,30,34,62,58,62][i],ic:L.people[n].house,t:R((questAt(n)?"⭐ ":"")+ART.NPCS[n].name.replace(" la kitsune",""),(G.friends[n]?"♥".repeat(Math.min(5,Math.floor((G.friends[n].pts||0)/4))):"")||"לבקר"),go:"visit-"+n})).concat(R0.spots); }
-  for(const s of spots){ const ic=ART.MAPICON[s.ic]||ART.ITEMS[s.ic]||EXTRA_IC[s.ic]||"";
+  const ev=eventToday(); if(ev&&ev.room===id) spots.push({id:"event",x:ev.x,y:ev.y,em:ev.s,t:R(gday().ev?"¡Otra vez!":"¡La fiesta!",gday().ev?"לשחק שוב":"האירוע של היום"),act:()=>openEvent()});
+  for(let s of spots){ if(s.em){ html+=`<button class="spot evs" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic em">${s.em}</div><span class="lbl alert" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; continue; }
+    const need=id==="map"?areaLv(s.go):0; if(need>playerLv()){ html+=`<button class="spot locked" data-lock="${need}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ART.MAPICON[s.ic]}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>🔒 ברמה ${need}</small></span></button>`; continue; }
+    if(id==="map"&&ev&&s.go===ev.room) s={...s,t:R(s.t.es,"🎉 "+ev.he)};
+    const ic=ART.MAPICON[s.ic]||ART.ITEMS[s.ic]||EXTRA_IC[s.ic]||"";
     html+=`<button class="spot" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ic}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; }
   let npc=R0.npc;
   if(id==="home"&&!npc){ const v=friendVisitor(); if(v) npc={id:v,x:72,y:80,act:()=>openVisit(v,true),visiting:true}; }
@@ -294,19 +309,21 @@ function enterRoom(id, instant){
   if(id==="home-jardin"){ const gd=garden(); html+=gd.plots.map((p,i)=>{ const st=plotState(p); return `<button class="spot plot" data-plot="${i}" style="left:${PLOTS[i][0]}%;top:${PLOTS[i][1]}%"><div class="ic">${plotIcon(p)}</div><span class="lbl ${st==='ripe'||st==='thirsty'||st==='weeds'?'alert':''}" lang="es">${PLOT_LBL[st][0]}<small>${PLOT_LBL[st][1]}</small></span></button>`; }).join(""); }
   sp.innerHTML=html;
   sp.querySelectorAll("[data-plot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const i=+b.dataset.plot; walkTo(PLOTS[i][0],PLOTS[i][1]+8); openPlot(i); });
-  sp.querySelectorAll(".furn[data-fu]").forEach(el=>{ const f=G.furn.find(x=>x.u===el.dataset.fu); if(f&&FURN_ACT[f.id]) el.classList.add("act"); el.addEventListener("click",e=>{ if(editMode) return; e.stopPropagation(); if(f) furnAct(f); }); });
+  sp.querySelectorAll(".furn[data-fu]").forEach(el=>{ const f=G.furn.find(x=>x.u===el.dataset.fu); if(f) el.classList.add("act"); el.addEventListener("click",e=>{ if(editMode) return; e.stopPropagation(); if(f) tapFurn(f.id,el,true); }); });
+  sp.querySelectorAll("[data-fx]").forEach(el=>{ el.classList.add("act"); el.addEventListener("click",e=>{ e.stopPropagation(); tapFurn(el.dataset.fx,el,false); }); });
+  sp.querySelectorAll("[data-lock]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); toast(`המקום הזה נפתח ברמה ${b.dataset.lock}. עוד ${Math.max(1,lvNeed(+b.dataset.lock)-lvWords().stable)} מילים שנשארות איתך`); });
   sp.querySelectorAll("[data-spot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const s=spots.find(x=>x.id===b.dataset.spot);
     walkTo(s.x, clamp(s.y+6,R0.floor[0],R0.floor[1])); if(s.go) setTimeout(()=>enterRoom(s.go),250); else s.act&&s.act(); });
   const nb=sp.querySelector("[data-npc]"); if(nb) nb.onclick=e=>{ e.stopPropagation(); if(editMode) return; walkTo(npc.x-14, clamp(npc.y+4,R0.floor[0],R0.floor[1])); npc.act(); };
-  petPos=R0.start.slice(); placePet(true); drawPet();
+  applyLight(); petPos=R0.start.slice(); placePet(true); drawPet(); $("emenu").hidden=true; dressEvent(); spawnLife();
   if(npc){ const lines=npc.visiting?[[rnd(L.quest.visit),""]]:id.startsWith("visit-")?[[rnd(L.quest.hi),""]]:NPC_LINES[npc.id]; if(lines) setTimeout(()=>npcSay(nb, rnd(lines)), instant?200:450); }
   if(id==="home"&&!npc) setTimeout(()=>{ if(room==="home") petGreet(); },600);
   saveHot();
 }
-function furnEl(f){ return `<div class="spot furn" data-fu="${esc(f.u)}" style="left:${f.x}%;top:${f.y}%"><div class="ic">${ART.ITEMS[f.id]||""}</div></div>`; }
+function furnEl(f){ return `<div class="spot furn" data-fu="${esc(f.u)}" style="left:${f.x}%;top:${f.y}%"><div class="ic">${itemPic(f.id)}</div></div>`; }
 // ---- edit (decorate) mode ----
 function startEdit(){
-  const hk=homeKey(room); if(!hk) return; editMode=true; renderEditBar();
+  const hk=homeKey(room); if(!hk) return; lifeTok++; actors.forEach(a=>a.el.remove()); actors=[]; editMode=true; renderEditBar();
   $("spots").querySelectorAll(".spot:not(.furn)").forEach(b=>b.style.opacity=".35");
   $("pet").style.opacity=".35"; wireDrag();
 }
@@ -383,19 +400,20 @@ function openVisit(n, atMyHome){
   };
   openSheet(atMyHome?N.name+" באה לבקר":"הבית של "+P.he, "", draw);
 }
-function npcSay(el, [es,he]){
+function fitBubble(b){ const r=b.getBoundingClientRect(), s=$("stage").getBoundingClientRect(); const dx=r.left<s.left+4?s.left+4-r.left:r.right>s.right-4?s.right-4-r.right:0; if(dx) b.style.setProperty("--dx",dx+"px"); }
+function npcSay(el, [es,he], ms){
   if(!el) return; el.querySelector(".bubble")?.remove();
   const b=document.createElement("span"); b.className="bubble"; b.setAttribute("role","button");
   b.innerHTML=`<span class="es" lang="es">${esc(es)}</span><span class="he">${esc(he)}</span>`;
   b.onclick=e=>{ e.stopPropagation(); b.classList.toggle("open"); say(es,{who:el.dataset.who||null}); };
-  el.appendChild(b); setTimeout(()=>b.remove(),7000);
+  el.appendChild(b); fitBubble(b); setTimeout(()=>b.remove(),ms||7000);
 }
 function petBubble(es,he,ms){
   const el=$("pet"); el.querySelector(".bubble")?.remove(); if(!es) return;
   const b=document.createElement("span"); b.className="bubble";
   b.innerHTML=`<span class="es" lang="es">${esc(es)}</span><span class="he">${esc(he||"")}</span>`;
   b.onclick=e=>{ e.stopPropagation(); b.classList.toggle("open"); say(es,{who:"pet"}); };
-  el.appendChild(b); clearTimeout(petBubble.h); petBubble.h=setTimeout(()=>b.remove(),ms||6000);
+  el.appendChild(b); fitBubble(b); clearTimeout(petBubble.h); petBubble.h=setTimeout(()=>b.remove(),ms||6000);
 }
 function petGreet(){
   const p=pet(); if(!p) return; const n=p.needs; const away=Date.now()-(G.last||Date.now());
@@ -415,6 +433,7 @@ function walkTo(x,y,then){
 }
 $("stage").addEventListener("click", e=>{
   if(editMode||e.target.closest("button,.bubble,.furn")||$("view-dict").classList.contains("on")) return;
+  $("emenu").hidden=true; lastPet=Date.now(); const pr=$("pet").querySelector(".flip").getBoundingClientRect(); if(pet()&&e.clientX>pr.left&&e.clientX<pr.right&&e.clientY>pr.top&&e.clientY<pr.bottom){ touchPet(); return; }
   const r=$("stage").getBoundingClientRect(); walkTo((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
 });
 
@@ -437,10 +456,13 @@ function wireSay(root, es){
 
 // ================= care =================
 const STAPLES=["agua","arroz","manzana","banana","pan","leche"];
-const TREATS=["onigiri","mochi","helado","frutilla","durazno","galletitas","te","jugo","torta","alfajor","empanada","dulcedeleche","ramen"];
-const DISHES=["ensalada","panqueques","milanesa","chocotorta"];
+const MK=LANGS.es.market, uniq=a=>[...new Set(a)];
+const TREATS=uniq(Object.values(MK.food).flatMap(x=>x.ids));
+const MEALS=MK.meals, INGR=uniq(Object.values(MK.ing).flatMap(x=>x.ids));
+const DISHES=uniq(["ensalada","panqueques","milanesa","chocotorta"].concat(LANGS.es.cook.recipes.map(r=>r.dish))).filter(x=>!TREATS.includes(x));
 const CROPS=["tomate","cebolla","papa","choclo","aji"];
-const EATS=TREATS.concat(DISHES,CROPS);
+const EATS=uniq(TREATS.concat(MEALS,DISHES,CROPS,["zanahoria","lechuga","choclo"]));
+const BIG=new Set(MEALS.concat(DISHES));
 const PARTS={cabeza:[50,22,60,22],ojos:[50,58,50,12],cachetes:[50,66,80,10],boca:[50,72,22,10],panza:[50,84,44,12],manos:[50,68,100,14],pies:[50,96,60,10]};
 function petMini(){ return ART.pet(pet(), mood()); }
 function care(kind){
@@ -465,7 +487,7 @@ function careFood(lv){
   root=>{ wireSay(root,es); if(S.settings.autoplay) say(es);
     root.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{
       const f=b.dataset.f; meet(wordFor(L.noun(f))?.id||"");
-      if(f===want){ b.classList.add("right"); const treat=EATS.includes(f); if(treat){ G.fridge[f]--; } bump("h",treat?45:30); if(treat) bump("f",10);
+      if(f===want){ b.classList.add("right"); const treat=EATS.includes(f); if(treat){ G.fridge[f]--; } bump("h",BIG.has(f)?70:treat?45:30); if(treat) bump("f",10);
         earn(wrong?1:2,b); const ok=rnd(L.reply.ok); say(ok); setTimeout(()=>{ closeSheet(); petBubble(ok,"תודה!"); },900); }
       else { wrong++; b.classList.add("wrongx"); const msg=L.reply.wrong(L.noun(f)); say(msg); const h=root.querySelector(".he"); if(wrong>=2&&h){ h.hidden=false; } toast(msg+"  ("+L.he(f)+")"); }
     }); });
@@ -519,54 +541,81 @@ function careSleep(lv){
 }
 
 // ================= closet & decor =================
-const WEAR={hat:["monio","flor","gorro","sombrero","hachimaki","corona","orejas"], neck:["bufanda","mono","collar"], face:["anteojos","lentes"]};
+const WEAR={hat:["monio","flor","gorro","sombrero","hachimaki","corona","orejas","boina","galera"], body:[], neck:["bufanda","mono","collar","capa"], face:["anteojos","lentes"], back:[], hand:[]};
+for(const k in WEAR) WEAR[k].push(...Object.keys(ART.GEARX[k]||{}));
+const slotOf = id => Object.keys(WEAR).find(s=>WEAR[s].includes(id));
 const PRICES={telescopio:300,dosel:350,karaoke:450,piano:500,onsen:700,monio:20,flor:15,gorro:30,sombrero:35,hachimaki:25,corona:80,orejas:40,bufanda:30,mono:20,collar:35,anteojos:30,lentes:40,
   lampara:40,alfombra:35,planta:25,mesa:45,cuadro:50,linterna:40,bonsai:60,almohadon:20,pecera:70,tele:90,sillon:60,estante:55,reloj:30,florero:25,kotatsu:80,banco:45,cerezo:90,farol:70,
   sofa:90,guitarra:45,tocadiscos:70,lamparapie:40,biombo:65,futon:70,ropero:80,mesita:35,espejo:40,heladera:85,hornalla:90,pava:20,mate:30,banadera:95,toalla:15,hamaca:75,parrilla:100,maceta:25,fuente:120,peluche:25,
   onigiri:6,mochi:6,helado:8,frutilla:4,durazno:4,galletitas:5,te:3,jugo:3,torta:10,alfajor:6,empanada:7,dulcedeleche:8,ramen:9};
-const FURN_BY_ROOM={living:["sofa","sillon","tele","tocadiscos","guitarra","lamparapie","lampara","alfombra","almohadon","cuadro","reloj","estante","pecera","florero","planta"],
-  cocina:["heladera","hornalla","mesa","pava","mate","kotatsu"], dormitorio:["futon","ropero","mesita","espejo","biombo","peluche","linterna"], bano:["banadera","toalla","espejo"], jardin:["parrilla","hamaca","fuente","maceta","banco","cerezo","farol","bonsai"], especial:["telescopio","dosel","karaoke","piano","onsen"]};
+Object.assign(PRICES,MK.prices);
+const FURN_BY_ROOM={living:["sofa","sillon","tele","tocadiscos","guitarra","lamparapie","lampara","alfombra","almohadon","cuadro","reloj","estante","pecera","florero","planta","cucu","calendario","globoterraqueo","bombo"],
+  cocina:["heladera","hornalla","horno","licuadora","cafetera","mesa","pava","mate","kotatsu"], dormitorio:["futon","ropero","mesita","espejo","biombo","peluche","linterna"], bano:["banadera","toalla","espejo"], jardin:["parrilla","hamaca","fuente","maceta","banco","cerezo","farol","bonsai"], especial:["telescopio","dosel","karaoke","piano","bandoneon","onsen"]};
 const FURN=[...new Set(Object.values(FURN_BY_ROOM).flat())];
+const tintName = (id,t) => { const c=L.colors[t]; if(!c) return L.noun(id); const n=L.noun(id); return n+" "+(/^la /.test(n)?c[1]:c[0]); };
 function openCloset(){
-  const draw=root=>{ const p=pet(); p.wear=p.wear||{};
-    const owned=x=>G.own.includes(x);
+  const slots=Object.keys(WEAR); let cat=slots.find(s=>WEAR[s].some(x=>G.own.includes(x)))||"hat";
+  const draw=root=>{ const p=pet(); p.wear=p.wear||{}; const own=WEAR[cat].filter(x=>G.own.includes(x)), cur=p.wear[cat];
     root.innerHTML=`<div class="preview">${ART.pet(p,"happy")}</div>
-     ${Object.entries(WEAR).map(([slot,ids])=>`<h3>${{hat:"על הראש",neck:"על הצוואר",face:"על הפנים"}[slot]}</h3><div class="opts"><button class="txt" data-w="${slot}:" aria-pressed="${!p.wear[slot]}">בלי</button>${ids.filter(owned).map(id=>`<button data-w="${slot}:${id}" aria-pressed="${p.wear[slot]===id}" title="${esc(L.he(id))}">${ART.wearPreview(slot,id)}<span class="es" lang="es" style="font-size:12px">${esc(L.bare(id))}</span></button>`).join("")}</div>`).join("")}
-     <p class="muted">בגדים קונים בשוק. רהיטים מסדרים בכפתור "decorar" בכל חדר.</p>
+     <div class="chips">${slots.map(s=>`<button data-cat="${s}" aria-pressed="${s===cat}">${MK.slots[s][1]}${p.wear[s]?" •":""}</button>`).join("")}</div>
+     <div class="opts" style="margin-top:10px"><button class="txt" data-w="" aria-pressed="${!cur}">בלי</button>${own.map(id=>`<button data-w="${id}" aria-pressed="${cur===id}" title="${esc(L.he(id))}">${ART.wearPreview(cat,id,p.wear.tint)}<span class="es" lang="es" style="font-size:12px">${esc(L.bare(id))}</span></button>`).join("")}</div>
+     ${own.length?"":`<p class="muted">אין לך עדיין משהו מהסוג הזה. יש הרבה בשוק.</p>`}
+     ${cat==="body"&&ART.TINTABLE.includes(cur)?`<h3>באיזה צבע?</h3><div class="tints">${Object.entries(ART.TINT).map(([k,c])=>`<button data-tint="${k}" aria-pressed="${(p.wear.tint||"rojo")===k}" aria-label="${esc(L.colors[k][2])}" style="background:${c[0]}"></button>`).join("")}</div><p class="es" lang="es" style="text-align:center">${esc(tintName(cur,p.wear.tint||"rojo"))}</p>`:""}
+     <button class="pri big" id="toshop">🛍 לשוק, לקנות בגדים</button><p class="muted">רהיטים מסדרים בכפתור "decorar" בכל חדר.</p>
      <button class="big" id="edit">לשנות את הדמות עצמה</button>`;
-    root.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{ const [slot,id]=b.dataset.w.split(":"); p.wear[slot]=id||undefined; if(id){ say(L.noun(id)); meet(wordFor(L.noun(id))?.id||""); } saveG(); draw(root); });
+    const wearSay=id=>{ say("Me pongo "+(cat==="body"&&ART.TINTABLE.includes(id)?tintName(id,p.wear.tint||"rojo"):L.noun(id))+".",{who:"pet"}); meet(wordFor(L.noun(id))?.id||""); };
+    root.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{ cat=b.dataset.cat; say(MK.slots[cat][0]); draw(root); });
+    root.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{ const id=b.dataset.w; p.wear[cat]=id||undefined; if(id) wearSay(id); saveG(); draw(root); });
+    root.querySelectorAll("[data-tint]").forEach(b=>b.onclick=()=>{ p.wear.tint=b.dataset.tint; meet(wordFor(L.colors[b.dataset.tint][0])?.id||""); wearSay(cur); saveG(); draw(root); });
+    root.querySelector("#toshop").onclick=()=>{ onClose=null; closeSheet(); enterRoom("market"); openShop(null,"ropa"); };
     root.querySelector("#edit").onclick=()=>{ closeSheet(); openCreator(false); };
   };
   openSheet("הארון", "", draw, ()=>enterRoom("home",true));
 }
 
 // ================= shop =================
-function openShop(back){
-  let tab="comida", sub="living";
-  const cats={comida:["אוכל",TREATS],ropa:["בגדים",[].concat(WEAR.hat,WEAR.neck,WEAR.face)],casa:["לבית",FURN]};
-  const draw=root=>{
-    const ids = tab==="casa" ? FURN_BY_ROOM[sub] : cats[tab][1];
+// three things a day are cheaper
+function ofertas(){ const k=dayKey(Date.now()); if(ofertas.k!==k){ ofertas.k=k; const all=Object.keys(PRICES).filter(x=>PRICES[x]>=20&&(slotOf(x)||FURN.includes(x))&&!G.own.includes(x)); ofertas.v=seeded(all,"oferta"+k).slice(0,3).concat(seeded(MEALS,"menu"+k).slice(0,1)); } return ofertas.v; }
+const priceOf = id => ofertas().includes(id) ? Math.ceil(PRICES[id]*.7) : PRICES[id];
+function openShop(back,tab0,sub0){
+  const HOUSE={living:["","סלון"],cocina:["","מטבח"],dormitorio:["","חדר שינה"],bano:["","אמבטיה"],jardin:["","גינה"],especial:["","✨ מיוחדים"]};
+  const obj=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,[v.he,v.ids]]));
+  const T={ comida:["🍡 חטיפים",obj(MK.food)], platos:["🍽 ארוחות",{all:["",MEALS]}], cocinar:["🥕 לבישול",obj(MK.ing)],
+    ropa:["👗 בגדים",Object.fromEntries(Object.keys(WEAR).map(s=>[s,[MK.slots[s][1],WEAR[s].filter(x=>PRICES[x])]]))], casa:["🛋 לבית",Object.fromEntries(Object.entries(FURN_BY_ROOM).map(([k,v])=>[k,[HOUSE[k][1],v]]))] };
+  let tab=T[tab0]?tab0:"comida", sub=T[tab][1][sub0]?sub0:Object.keys(T[tab][1])[0], line=null, browse=!!sub0;
+  if(back?.food) for(const t in T) for(const u in T[t][1]) if(T[t][1][u][1].includes(back.food)&&!STAPLES.includes(back.food)){ tab=t; sub=u; }
+  const isFood=()=>tab==="comida"||tab==="platos"||tab==="cocinar";
+  const cell=id=>{ const cl=slotOf(id), own=cl&&G.own.includes(id), nF=FURN.includes(id)?G.furn.filter(f=>f.id===id).length:0, pic=cl?ART.wearPreview(cl,id,"rojo"):itemPic(id), pr=priceOf(id), of=pr<PRICES[id], n=MK.pack[id]||1;
+    return `<div class="it choice ${own?"owned":""} ${of?"of":""}">${of?`<span class="tag">−30%</span>`:""}<button class="ghost" data-hear="${id}" style="padding:0;min-height:0">${pic}</button><span class="es" lang="es">${esc(L.noun(id))}</span><small class="muted" data-he hidden>${esc(L.he(id))}</small>
+      ${own?`<small>כבר שלך</small>`:`<button class="pri" data-buy="${id}" ${G.coins<pr?"disabled":""} style="min-height:36px;padding:4px 12px"><span class="price"><i></i>${of?`<s>${PRICES[id]}</s> `:""}${pr}</span></button>`}${n>1?`<small class="muted">${MK.packHe[id]||"מספיק ל-"+n+" פעמים"}</small>`:""}${G.fridge[id]>0?`<small class="muted">יש לך: ${G.fridge[id]}</small>`:""}${nF?`<small class="muted">יש לך: ${nF}</small>`:""}</div>`; };
+  const draw=root=>{ const subs=T[tab][1], ids=subs[sub][1], keys=Object.keys(subs);
     const bn=back?(()=>{ const N=ART.NPCS[back.n]; if(!back.food) return `<div class="task"><button class="pri" id="sback">↩ חזרה אל ${esc(N.name)}</button></div>`;
       const have=STAPLES.includes(back.food)||(G.fridge[back.food]||0)>0;
       return `${sayBlock(N.draw(),back.es,back.he,false)}<div class="task ${have?"done":""}">${have?`✓ יש לך את <bdi lang="es">${esc(L.bare(back.food))}</bdi>, אפשר לחזור`:`🛒 צריך לקנות: <b><bdi lang="es">${esc(L.bare(back.food))}</bdi></b> (${esc(L.he(back.food))})`}<button class="pri" id="sback">↩ חזרה אל ${esc(N.name)}</button></div>`; })():"";
-    root.innerHTML=`${bn}${sayBlock(ART.NPCS.neko.draw(),"¿Qué vas a llevar? Tocá una cosa para escuchar cómo se llama.","מה תיקחי? לחצי על משהו כדי לשמוע איך קוראים לו.",false)}
-     <div class="tabs" style="margin-top:12px">${Object.entries(cats).map(([k,[he]])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${he}</button>`).join("")}</div>
-     ${tab==="casa"?`<div class="chips" style="margin-top:8px">${[["living","סלון"],["cocina","מטבח"],["dormitorio","חדר שינה"],["bano","אמבטיה"],["jardin","גינה"],["especial","✨ מיוחדים"]].map(([k,he])=>`<button data-sub="${k}" aria-pressed="${k===sub}">${he}</button>`).join("")}</div>`:""}<div class="shop">${ids.map(id=>{ const own=tab==="ropa"&&G.own.includes(id); const nF=tab==="casa"?G.furn.filter(f=>f.id===id).length:0; const pic=tab==="ropa"?ART.wearPreview(Object.keys(WEAR).find(s=>WEAR[s].includes(id)),id):ART.ITEMS[id];
-       return `<div class="it choice ${own?"owned":""}"><button class="ghost" data-hear="${id}" style="padding:0;min-height:0">${pic}</button><span class="es" lang="es">${esc(L.noun(id))}</span><small class="muted" data-he hidden>${esc(L.he(id))}</small>
-        ${own?`<small>כבר שלך</small>`:`<button class="pri" data-buy="${id}" ${G.coins<PRICES[id]?"disabled":""} style="min-height:36px;padding:4px 12px"><span class="price"><i></i>${PRICES[id]}</span></button>`}${tab==="comida"&&G.fridge[id]?`<small class="muted">במקרר: ${G.fridge[id]}</small>`:""}${nF?`<small class="muted">יש לך: ${nF}</small>`:""}</div>`; }).join("")}</div>`;
-    wireSay(root,"¿Qué vas a llevar?"); root.querySelector("#sback")?.addEventListener("click",()=>closeSheet());
-    root.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; draw(root); });
-    root.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ sub=b.dataset.sub; draw(root); });
-    root.querySelectorAll("[data-hear]").forEach(b=>b.onclick=()=>{ const id=b.dataset.hear; say(L.noun(id)); b.parentElement.querySelector("[data-he]").hidden=false; meet(wordFor(L.noun(id))?.id||""); });
-    root.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{ const id=b.dataset.buy, pr=PRICES[id]; if(G.coins<pr) return;
-      G.coins-=pr; if(tab==="comida") G.fridge[id]=(G.fridge[id]||0)+1; else if(tab==="casa") G.furn.push({u:id+Date.now().toString(36),id,room:null,x:50,y:70}); else G.own.push(id);
-      saveG(); renderHud(); say("¡Gracias! Acá tenés "+L.noun(id)+"."); if(back&&id===back.food) $("sh-body").scrollTop=0; toast("נקנה! "+(tab==="comida"?"זה במקרר בבית.":tab==="casa"?"במחסן. בבית לוחצים על decorar כדי לשים אותו.":"אפשר ללבוש מהארון בבית.")); draw(root); });
+    const li=line||["¿Qué vas a llevar? Tocá una cosa para escuchar cómo se llama.","מה תיקחי? לחצי על משהו כדי לשמוע איך קוראים לו."];
+    root.innerHTML=`${bn}${sayBlock(ART.NPCS.neko.draw(),li[0],li[1],false)}
+     ${back?.food||browse?"":`<div class="ofertas"><b class="es" lang="es">¡Ofertas!</b> <span class="muted">מבצעי היום</span><div>${ofertas().map(id=>`<button data-of="${id}">${slotOf(id)?ART.wearPreview(slotOf(id),id,"rojo"):itemPic(id)}<small>${priceOf(id)}</small></button>`).join("")}</div></div>`}
+     <div class="tabs" style="margin-top:12px">${Object.entries(T).map(([k,[he]])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${he}</button>`).join("")}</div>
+     ${keys.length>1?`<div class="chips" style="margin-top:8px">${keys.map(k=>`<button data-sub="${k}" aria-pressed="${k===sub}">${subs[k][0]}</button>`).join("")}</div>`:""}
+     ${tab==="cocinar"?`<p class="muted">מצרכים למתכונים במטבח. מה שגדל בגינה נחשב גם.</p>`:tab==="platos"?`<p class="muted">ארוחה שלמה משביעה הרבה יותר מחטיף.</p>`:""}
+     <div class="shop">${ids.map(cell).join("")}</div>`;
+    wireSay(root,li[0]); root.querySelector("#sback")?.addEventListener("click",()=>closeSheet());
+    const say1=k=>{ const e=tab==="ropa"?MK.slots[k]?.[0]:tab==="comida"?MK.food[k]?.es:tab==="cocinar"?MK.ing[k]?.es:null; if(e) say(e,{who:"neko"}); };
+    root.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; sub=Object.keys(T[tab][1])[0]; browse=true; draw(root); });
+    root.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ sub=b.dataset.sub; say1(sub); draw(root); });
+    root.querySelectorAll("[data-of]").forEach(b=>b.onclick=()=>{ const id=b.dataset.of; for(const t in T) for(const u in T[t][1]) if(T[t][1][u][1].includes(id)){ tab=t; sub=u; } browse=true; line=[`¡Hoy ${L.noun(id)} está de oferta!`.replace(/(los|las) (.*) está/,"$1 $2 están"),L.he(id)+": היום במבצע!"]; draw(root); say(line[0],{who:"neko"}); root.querySelector(`.it.of [data-hear="${id}"]`)?.scrollIntoView({block:"center"}); });
+    root.querySelectorAll("[data-hear]").forEach(b=>b.onclick=()=>{ const id=b.dataset.hear; say(L.noun(id),{who:"neko"}); b.parentElement.querySelector("[data-he]").hidden=false; meet(wordFor(L.noun(id))?.id||""); });
+    root.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{ const id=b.dataset.buy, pr=priceOf(id), cl=slotOf(id); if(G.coins<pr) return;
+      G.coins-=pr; if(cl) G.own.push(id); else if(FURN.includes(id)) G.furn.push({u:id+Date.now().toString(36),id,room:null,x:50,y:70}); else G.fridge[id]=(G.fridge[id]||0)+(MK.pack[id]||1);
+      sfx("coin"); saveG(); renderHud(); meet(wordFor(L.noun(id))?.id||""); line=[`Acá tenés ${L.noun(id)}. Son ${L.numM?L.numM(pr):pr} pesos. ¡Gracias!`,`הנה ${L.he(id)}. ${pr} פסו. תודה!`];
+      const y=$("sh-body").scrollTop; draw(root); $("sh-body").scrollTop=back&&id===back.food?0:y; say(line[0],{who:"neko"});
+      toast("נקנה! "+(cl?"אפשר ללבוש מהארון בבית.":FURN.includes(id)?"במחסן. בבית לוחצים על decorar כדי לשים אותו.":tab==="cocinar"?"זה מחכה במטבח.":"זה במקרר בבית.")); });
   };
   openSheet("השוק של מיצ'י", "", draw, back?()=>openVisit(back.n,back.atMyHome):null);
 }
 
 // ================= tea house: SRS =================
-let sess=null;
+let sess=null, autoT=null;
 function openReview(){
   const c=counts(); const total=c.due+c.learning+c.newToday;
   const now=Date.now(); const fc=[]; for(let d=0;d<7;d++){ const from=d===0?0:dayAt(now,d), to=dayAt(now,d+1); let n=0; for(const k in S.cards){ const x=S.cards[k]; if(x.ivl&&x.due>=from&&x.due<to) n++; } fc.push(n); }
@@ -576,19 +625,20 @@ function openReview(){
     <p class="muted">כל כרטיס = מטבע, וזכירה טובה = עוד מטבע. סיום כל החזרות של היום = בונוס 10. מילים שפגשת באי נכנסות ראשונות.</p>
     <h3>החזרות בשבוע הקרוב</h3><div class="bars">${fc.map((n,d)=>`<div class="bar"><span>${d===0?"היום":d===1?"מחר":"יום "+wd[new Date(dayAt(now,d)).getDay()]}</span><i style="width:${Math.round(100*n/max)}%"></i><b>${n}</b></div>`).join("")}</div>
     <details style="margin-top:14px"><summary class="muted">איך עובדת החזרה המרווחת</summary><p class="muted">כל מילה חוזרת אחרי דקה, 10 דקות, יום, ואז בערך 3, 8, 20 ו־50 יום. זוכרים? המרווח גדל. שוכחים? חוזרת לסבב קצר. קודם לומדים להבין, ואחרי 3 ימים נפתח גם כרטיס "להגיד בקול".</p></details>`,
-  root=>{ wireSay(root,""); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0}; nextCard(); }; });
+  root=>{ wireSay(root,""); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0,gained:0,streak:0}; nextCard(); }; });
 }
 function nextCard(){
   const now=Date.now(); let idx=sess.queue.findIndex(k=>{ const c=S.cards[k]; return !c||c.due<=now||(c.ivl&&!c.rl); });
   if(idx<0&&sess.queue.length) idx=0; sess.cur=idx<0?null:sess.queue.splice(idx,1)[0]; sess.shown=false; sess.heard=null; sess.showText=!S.settings.listenFirst;
   renderCard(); const k=sess.cur;
-  if(k&&S.settings.autoplay&&k.endsWith("|r")) setTimeout(()=>{ if(sess&&sess.cur===k){ const it=itemById(k.split("|")[0]); it&&say(it.es); } },300);
+  if(k&&S.settings.autoplay&&k.endsWith("|r")) autoT=setTimeout(()=>{ if(sess&&sess.cur===k&&!partyOpen()){ const it=itemById(k.split("|")[0]); it&&say(it.es); } },300);
 }
 function renderCard(){
   const root=$("sh-body");
   if(!sess.cur){ const d=gday(); let bonus=0; if(!d.srsBonus&&counts().due===0){ d.srsBonus=true; bonus=10; saveG(); }
-    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),"¡Bárbaro! Terminaste por hoy.","מעולה! סיימת להיום.",false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות.":""}</p><button class="pri big" id="back">חזרה לאי</button>`;
-    wireSay(root,"¡Bárbaro! Terminaste por hoy."); if(bonus) earn(bonus,root.querySelector("#back")); bump("f",15);
+    let gift=0; if(sess.small&&!d.small){ d.small=1; gift=5; saveG(); } const left=buildQueue().length, small=sess.small&&left>0, end=small?["¡Muy bien! Un paso más.","יופי! עוד צעד קדימה."]:["¡Bárbaro! Terminaste por hoy.","מעולה! סיימת להיום."], p=lvProgress();
+    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),end[0],end[1],false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות. ":""}${gift?"קיבלת 5 מטבעות על ההתחלה. ":""}${sess.gained?`<b>⭐ ${sess.gained===1?"מילה אחת נשארה":sess.gained+" מילים נשארו"} איתך לטווח ארוך!</b>`:""}</p>${lvBarHTML(p)}<p class="muted" style="margin-top:4px">עוד ${p.left} מילים לרמה ${p.lv+1}</p>${small?`<button class="pri big" id="more5">עוד 5 (נשארו ${left})</button>`:""}<button class="${small?"":"pri "}big" id="back">חזרה לאי</button>`;
+    wireSay(root,end[0]); if(bonus+gift) earn(bonus+gift,root.querySelector("#back")); bump("f",15); confetti(sess.small?30:60); root.querySelector("#more5")?.addEventListener("click",startSmall);
     root.querySelector("#back").onclick=closeSheet; return; }
   const [id,dir]=sess.cur.split("|"); const it=itemById(id); const c=S.cards[sess.cur]; const now=Date.now();
   const prog=Math.round(100*sess.done/Math.max(1,sess.done+sess.queue.length+1)); const pv=g=>fmtGap(sched(c||{},g,now).due-now);
@@ -596,7 +646,7 @@ function renderCard(){
   const showEs = sess.showText||sess.shown||!canSpeak();
   const met = G.met[G.lang]?.[id] ? " · פגשת באי" : "";
   let body = dir==="r"
-    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · רמה "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג טקסט</button>`:""}${sess.shown?`<div class="he">${esc(it.he)}</div>${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
+    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · קושי "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג טקסט</button>`:""}${sess.shown?`<div class="he">${esc(it.he)}</div>${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
     : `<div class="kind">${c?"חזרה":"עכשיו בכיוון השני"} · להגיד בקול · ${esc(it.t||"")}</div><div class="he">${esc(it.he)}</div>${!sess.shown?`<p class="muted">תגידי בקול בספרדית ארגנטינאית, ואז תבדקי.</p>${canListen()?`<button class="icon" id="mic">${MIC} להגיד ולבדוק</button>`:""}`:""}${sess.heard!=null?`<div class="heard ${similarity(sess.heard,it.es)>=.75?"ok":"no"}">שמעתי: <span lang="es">${esc(sess.heard||"…")}</span></div>`:""}${sess.shown?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>${spk}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`;
   root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>`:`<button class="pri big" id="show">${dir==="r"?"לבדוק":"להציג תשובה"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
   root.querySelector("#play")?.addEventListener("click",()=>say(it.es)); root.querySelector("#slow")?.addEventListener("click",()=>say(it.es,{rate:.75}));
@@ -607,9 +657,10 @@ function renderCard(){
     listen(t=>{ sess.heard=((sess.heard||"")+" "+t).trim(); stopListen(); sess.shown=true; renderCard(); }, t=>{ mic.textContent="…"+t; }, st=>{ if(st==="idle"&&!sess.shown) renderCard(); }); };
 }
 function grade(g,el){
-  const k=sess.cur, now=Date.now(), isNew=!S.cards[k]; const c=sched(S.cards[k]||{},g,now); S.cards[k]=c; putCard(k);
+  const k=sess.cur, now=Date.now(), isNew=!S.cards[k], was=S.cards[k]?.ivl||0; const c=sched(S.cards[k]||{},g,now); S.cards[k]=c; putCard(k);
   const t=today(); t.n=(t.n||0)+1; if(g>1) t.ok=(t.ok||0)+1; if(isNew) t.nw=(t.nw||0)+1; putDay(dayKey(now));
-  sess.done++; earn(g>=3?2:1,el); if(c.due<now+30*MIN) sess.queue.push(k); stopSpeak(); nextCard();
+  sess.done++; earn(g>=3?2:1,el); if(k.endsWith("|r")&&g>1&&was<L.levels.stable&&c.ivl>=L.levels.stable){ sess.gained++; sfx("star"); toast(`⭐ ${ltr(itemById(k.split("|")[0]).es)} נשארה איתך!`); }
+  sess.streak=g>=3?sess.streak+1:0; const sk=L.world.streak[sess.streak]; if(sk){ sfx("star"); confetti(24); toast(ltr(sk[0])+" "+sk[1]); } if(c.due<now+30*MIN) sess.queue.push(k); stopSpeak(); nextCard(); levelCheck();
 }
 
 // ================= ramen game =================
@@ -792,7 +843,7 @@ function openDict(){
   v.innerHTML=`<h2>המילון שלי <span lang="es" class="es" style="font-size:16px;color:var(--soft)">Mi diccionario</span></h2>
     <p class="muted">${opened} מתוך ${all.length} כבר בלמידה · פגשת באי ${Object.keys(G.met[G.lang]||{}).length}</p>
     <input id="dq" type="search" placeholder="חיפוש בעברית או בספרדית" value="${esc(dq)}" style="width:100%">
-    <div class="row" style="margin-top:8px"><select id="dlv"><option value="0">כל הרמות</option><option value="1" ${dlv===1?"selected":""}>רמה 1</option><option value="2" ${dlv===2?"selected":""}>רמה 2</option>${[3,4,5,6].map(n=>`<option value="${n}" ${dlv===n?"selected":""}>רמה ${n}</option>`).join("")}<option value="9" ${dlv===9?"selected":""}>ביטויים</option></select>
+    <div class="row" style="margin-top:8px"><select id="dlv"><option value="0">כל דרגות הקושי</option><option value="1" ${dlv===1?"selected":""}>קושי 1</option><option value="2" ${dlv===2?"selected":""}>קושי 2</option>${[3,4,5,6].map(n=>`<option value="${n}" ${dlv===n?"selected":""}>קושי ${n}</option>`).join("")}<option value="9" ${dlv===9?"selected":""}>ביטויים</option></select>
     <select id="dtopic"><option value="">כל הנושאים</option>${topics.map(t=>`<option ${t===dtopic?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <details><summary class="muted" style="min-height:44px;display:flex;align-items:center">להוסיף מילה או ביטוי משלך</summary>
      <label class="f">בספרדית<input id="nes" lang="es" dir="ltr"></label><label class="f">בעברית<input id="nhe"></label><button class="pri" id="nadd" style="margin-top:8px">להוסיף לחזרות</button></details>
@@ -805,7 +856,9 @@ function openDict(){
 }
 
 // ================= creator =================
+let creating=false;
 function openCreator(first){
+  creating=!!first;
   const cur=pet()||{}; const d={name:cur.name||"Maki", base:cur.base||"nigiri", top:cur.top||"salmon", color:cur.color||"rosa", eyes:cur.eyes||"brillo", cheeks:cur.cheeks||"#ffb3c1", wear:cur.wear||{}};
   const draw=root=>{
     root.innerHTML=`${first?`<p>ברוכה הבאה לאי! כאן כולם מדברים ספרדית ארגנטינאית. קודם כל, בואי ניצור את הסושימון שלך.</p>`:""}
@@ -825,7 +878,7 @@ function openCreator(first){
     root.querySelector("#pname").oninput=e=>{ d.name=e.target.value; };
     root.querySelector("#done").onclick=()=>{ d.name=(d.name||"").trim()||"Maki"; const prev=pet(); G.pets[G.lang]={...d, needs:prev?.needs||{h:70,c:70,f:70,s:80,t:Date.now()}}; G.last=Date.now(); saveG(); closeSheet(); renderHud(); enterRoom("home"); if(first) setTimeout(()=>petBubble(`¡Hola! Soy ${d.name}. ¡Tengo hambre!`,`שלום! אני ${d.name}. אני רעב/ה!`,8000),900); };
   };
-  openSheet(first?"הסושימון שלך":"לעצב את הדמות", "", draw);
+  openSheet(first?"הסושימון שלך":"לעצב את הדמות", "", draw, ()=>{ creating=false; });
 }
 
 // ================= settings =================
@@ -840,13 +893,15 @@ function openSettings(){
     <label class="f">מהירות דיבור<select id="s-rate"><option value="0.8" ${S.settings.rate==0.8?"selected":""}>לאט</option><option value="1" ${S.settings.rate==1?"selected":""}>רגיל</option><option value="1.15" ${S.settings.rate==1.15?"selected":""}>מהיר כמו בבית</option></select></label>
     <label class="f row"><input type="checkbox" id="s-auto" ${S.settings.autoplay?"checked":""} style="min-height:auto;width:22px;height:22px"> להשמיע אוטומטית</label>
     <label class="f row"><input type="checkbox" id="s-listen" ${S.settings.listenFirst?"checked":""} style="min-height:auto;width:22px;height:22px"> קודם רק לשמוע, הטקסט מוסתר</label>
-    <p class="muted">${db?"ההתקדמות נשמרת בחשבון שלך ומסונכרנת בין מכשירים.":"ההתקדמות נשמרת במכשיר הזה."} רמה נוכחית במשחק: ${level()}.</p><div id="s-native"></div>`,
+    <p class="muted">${db?"ההתקדמות נשמרת בחשבון שלך ומסונכרנת בין מכשירים.":"ההתקדמות נשמרת במכשיר הזה."} הרמה שלך: ${playerLv()}.</p>
+    <label class="f row"><input type="checkbox" id="s-snd" ${soundOn()?"checked":""} style="min-height:auto;width:22px;height:22px"> מוזיקה וצלילים ברקע</label><div id="s-native"></div>`,
   root=>{
     if(window.MM) MM.settings(root.querySelector("#s-native")); else exportBox(root.querySelector("#s-native"));
     root.querySelector("#s-new").onchange=e=>{ S.settings.newPerDay=+e.target.value; putSettings(); };
     root.querySelector("#s-voice").onchange=e=>{ S.settings.voice=e.target.value; putSettings(); say("Che, ¿cómo andás? Yo me llamo "+(pet()?.name||"Maki")+"."); };
     root.querySelector("#s-test").onclick=()=>say("Che, ¿cómo andás? Ayer fuimos a la playa y comimos unas empanadas riquísimas.");
     root.querySelector("#s-rate").onchange=e=>{ S.settings.rate=+e.target.value; putSettings(); };
+    root.querySelector("#s-snd").onchange=()=>toggleSound();
     root.querySelector("#s-auto").onchange=e=>{ S.settings.autoplay=e.target.checked; putSettings(); };
     root.querySelector("#s-listen").onchange=e=>{ S.settings.listenFirst=e.target.checked; putSettings(); };
     root.querySelector("#s-lang").onchange=e=>{ G.lang=e.target.value; L=LANGS[G.lang]; ITEMS_CACHE=null; langOk=null; loadS(); saveG(); closeSheet(); if(!pet()) openCreator(true); else enterRoom("home"); };
@@ -1175,18 +1230,41 @@ function openQuest(id){
 }
 
 // ================= kitchen: cooking =================
-function openCook(){
+const needOf = r => { const o={}; for(const s of r.steps) for(const [k,n] of Object.entries(s.ing||{})) o[k]=(o[k]||0)+n; return o; };
+const PLUR={aji:"ajíes",limon:"limones"};
+const qty = (id,n) => { const b=L.bare(id), un=L.indef(id); if(un===b||/^un[oa]s /.test(un)) return un.replace(/^un[oa]s /,""); if(n===1) return un; return (/^una /.test(un)?L.numF(n):L.numM(n))+" "+(PLUR[id]||(/[aeiouáéó]$/.test(b)?b+"s":b+"es")); };
+const enumEs = a => a.length<2?a.join(""):a.slice(0,-1).join(", ")+(/^h?i(?!e)/i.test(a[a.length-1])?" e ":" y ")+a[a.length-1];
+// the actions of this recipe, and a few others to choose from
+function actsOf(r){ if(actsOf.r!==r.id){ actsOf.r=r.id; const a=uniq(r.steps.map(x=>x.act)); actsOf.v=new Set(a.concat(shuffle(Object.keys(L.cook.acts).filter(x=>!a.includes(x))).slice(0,Math.max(3,10-a.length)))); } return actsOf.v; }
+function openCook(which){
   const C=L.cook; G.recipes=G.recipes||{};
-  let cur=null, si=0, bowl={}, num=null, miss=0;
+  let cur=null, si=0, bowl={}, num=null, miss=0, look=null, tab=which==="horno"?"horno":"cocina";
+  const oven=()=>G.furn.some(f=>f.id==="horno");
   const owned=r=>!r.cost||G.recipes[r.id];
+  const can=r=>r.need!=="horno"||oven()||(r.id==="empanadas"&&G.recipes.empanadas);
+  const missing=r=>Object.entries(needOf(r)).filter(([k,n])=>!STAPLES.includes(k)&&(G.fridge[k]||0)<n).map(([k,n])=>[k,n-(G.fridge[k]||0)]);
+  const costOf=m=>m.reduce((a,[k,n])=>a+PRICES[k]*Math.ceil(n/(MK.pack[k]||1)),0);
   const draw=root=>{
-    if(!cur){
+    if(!cur&&look){ const r=look, all=Object.entries(needOf(r)), m=missing(r), cost=costOf(m), es=m.length?`Necesito ${enumEs(m.map(([k,n])=>qty(k,n)))}.`:"¡Tenemos todo! A cocinar.", he=m.length?"אני צריך: "+m.map(([k,n])=>L.he(k)+(n>1&&!/^(unas|unos) /.test(L.indef(k))&&L.indef(k)!==L.bare(k)?" ×"+n:"")).join(", "):"יש לנו הכול! לבשל.";
+      root.innerHTML=`<button class="ghost" id="cl0">→ לכל המתכונים</button><div class="recipe"><span>${ART.ITEMS[r.dish]}</span><div><b class="es" lang="es">${esc(r.es)}</b><br><small class="muted">${esc(r.he)} · ${r.n} מנות</small></div></div>${sayBlock(petMini(),es,he,false)}
+        <h3>מה צריך</h3><div class="shelf">${all.map(([k,n])=>{ const bad=m.some(x=>x[0]===k); return `<button class="ing ${bad?"no":"on"}" data-ih="${k}">${ART.ITEMS[k]}<span lang="es">${esc(qty(k,n))}</span><b class="cnt">${bad?"✗":"✓"}</b></button>`; }).join("")}</div>
+        ${m.length?`<button class="pri big" id="cbuy" ${G.coins<cost?"disabled":""}>🛒 לקנות את מה שחסר (${cost} מטבעות)</button>${G.coins<cost?`<p class="muted">חסרים לך ${cost-G.coins} מטבעות. חזרות בבית התה מביאות מטבעות מהר.</p>`:""}<button class="big" id="cmk">ללכת לשוק בעצמי</button>`:`<button class="pri big" id="cgo">👩‍🍳 להתחיל לבשל</button>`}`;
+      wireSay(root,es); root.querySelector("#cl0").onclick=()=>{ look=null; draw(root); };
+      root.querySelectorAll("[data-ih]").forEach(b=>b.onclick=()=>{ const k=b.dataset.ih; say(L.noun(k)); toast(`${ltr(L.noun(k))} = ${L.he(k)}`); meet(wordFor(L.noun(k))?.id||""); });
+      root.querySelector("#cbuy")?.addEventListener("click",()=>{ if(G.coins<cost) return; G.coins-=cost; for(const [k,n] of m) G.fridge[k]=(G.fridge[k]||0)+Math.ceil(n/(MK.pack[k]||1))*(MK.pack[k]||1); sfx("coin"); saveG(); renderHud(); draw(root); say(`Son ${L.numM(cost)} pesos. ¡Gracias!`,{who:"neko"}); });
+      root.querySelector("#cmk")?.addEventListener("click",()=>{ closeSheet(); enterRoom("market"); openShop(null,"cocinar"); });
+      root.querySelector("#cgo")?.addEventListener("click",()=>{ cur=r; look=null; si=0; bowl={}; num=null; miss=0; draw(root); }); return; }
+    if(!cur){ const rs=C.recipes.filter(r=>tab==="horno"?r.need==="horno":r.need!=="horno");
       root.innerHTML=`${sayBlock(ART.NPCS.nigiri.draw(),"¿Cocinamos algo rico? Elegí una receta.","נבשל משהו טעים? בחרי מתכון.",false)}
-       <p class="muted">המתכון כתוב בספרדית, בציווי כמו שמדברים בארגנטינה (Cortá, Batí, Agregá…). מקשיבים, בוחרים מצרכים וכמות, ולוחצים על הפעולה הנכונה. המנה נכנסת למקרר.</p>
-       <div class="col">${C.recipes.map(r=>`<div class="qcard ${owned(r)?"":"locked"}"><div class="row" style="flex-wrap:nowrap"><span style="width:56px;flex:none">${ART.ITEMS[r.dish]}</span><div style="flex:1"><b lang="es">${esc(r.es)}</b><br><small class="muted">${esc(r.he)} · ${r.steps.length} שלבים${G.recipes[r.id+"_n"]?" · בישלת "+G.recipes[r.id+"_n"]+" פעמים":""}</small></div>
-         ${owned(r)?`<button class="pri" data-r="${r.id}">לבשל</button>`:`<button class="pri" data-buyr="${r.id}" ${G.coins<r.cost?"disabled":""}><span class="price"><i></i>${r.cost}</span></button>`}</div></div>`).join("")}</div>`;
+       <div class="tabs" style="margin-top:10px"><button data-ct="cocina" aria-pressed="${tab==="cocina"}">🍳 כיריים וקר</button><button data-ct="horno" aria-pressed="${tab==="horno"}">🔥 תנור</button></div>
+       ${tab==="horno"&&!oven()?`<div class="task"><span style="width:54px">${ART.ITEMS.horno}</span><div style="flex:1"><b>בשביל אלה צריך תנור</b><br><small class="muted">קונים אותו בשוק, בלשונית לבית, מטבח</small></div><button class="pri" id="covn">לקנות תנור</button></div>`:""}
+       <div class="col" style="margin-top:8px">${rs.map(r=>{ const m=owned(r)&&can(r)?missing(r):[]; return `<div class="qcard ${owned(r)&&can(r)?"":"locked"}"><div class="row" style="flex-wrap:nowrap"><span style="width:56px;flex:none">${ART.ITEMS[r.dish]}</span><div style="flex:1;min-width:0"><b lang="es">${esc(r.es)}</b><br><small class="muted">${esc(r.he)}${G.recipes[r.id+"_n"]?" · בישלת "+G.recipes[r.id+"_n"]+" פעמים":""}${m.length?` · חסרים ${m.length} מצרכים`:""}</small></div>
+         ${!can(r)?`<span>🔒</span>`:owned(r)?`<button class="${m.length?"":"pri"}" data-r="${r.id}">${m.length?"מה חסר?":"לבשל"}</button>`:`<button class="pri" data-buyr="${r.id}" ${G.coins<r.cost?"disabled":""} aria-label="לקנות את המתכון"><span class="price"><i></i>${r.cost}</span></button>`}</div></div>`; }).join("")}</div>
+       <p class="muted">המתכון כתוב בספרדית, בציווי כמו שמדברים בארגנטינה (Cortá, Batí, Agregá…). המנה המוכנה נכנסת למקרר, ואפשר לאכול אותה, לתת במתנה או להגיש לחברים.</p>`;
       wireSay(root,"");
-      root.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ cur=C.recipes.find(r=>r.id===b.dataset.r); si=0; bowl={}; num=null; miss=0; draw(root); });
+      root.querySelectorAll("[data-ct]").forEach(b=>b.onclick=()=>{ tab=b.dataset.ct; draw(root); });
+      root.querySelector("#covn")?.addEventListener("click",()=>{ closeSheet(); enterRoom("market"); openShop(null,"casa","cocina"); });
+      root.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ look=C.recipes.find(r=>r.id===b.dataset.r); draw(root); $("sh-body").scrollTop=0; const m=missing(look); if(m.length&&S.settings.autoplay) say(`Necesito ${enumEs(m.map(([k,n])=>qty(k,n)))}.`,{who:"pet"}); });
       root.querySelectorAll("[data-buyr]").forEach(b=>b.onclick=()=>{ const r=C.recipes.find(x=>x.id===b.dataset.buyr); if(G.coins<r.cost) return; G.coins-=r.cost; G.recipes[r.id]=1; saveG(); renderHud(); say("¡Receta nueva! "+r.es); draw(root); });
       return;
     }
@@ -1208,7 +1286,7 @@ function openCook(){
       <h3>כמה? <small class="muted">(דקות או פעמים, רק אם נאמר)</small></h3>
       <div class="chips">${C.nums.map(n=>`<button data-n="${n}" aria-pressed="${num===n}">${n}</button>`).join("")}</div>
       <h3>מה עושים?</h3>
-      <div class="acts">${Object.entries(C.acts).map(([a,e])=>`<button data-act="${a}"><span>${e}</span><span lang="es">${esc(C.actEs[a]||a)}</span></button>`).join("")}</div>
+      <div class="acts">${Object.entries(C.acts).filter(([a])=>actsOf(r).has(a)).map(([a,e])=>`<button data-act="${a}"><span>${e}</span><span lang="es">${esc(C.actEs[a]||a)}</span></button>`).join("")}</div>
       <div id="cfb"></div>`;
     wireSay(root,s.es); if(S.settings.autoplay&&!draw.spoke){ draw.spoke=r.id+si; say(s.es); } else if(draw.spoke!==r.id+si){ draw.spoke=r.id+si; if(S.settings.autoplay) say(s.es); }
     root.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{ const id=b.dataset.i; bowl[id]=(bowl[id]||0)+1; if(bowl[id]>12) delete bowl[id]; say(L.bare(id)); draw(root); });
@@ -1218,12 +1296,13 @@ function openCook(){
       const want=s.ing||null; const ingOk=!want||(Object.keys(want).length===Object.keys(bowl).length&&Object.entries(want).every(([k,n])=>bowl[k]===n));
       const numOk=!s.num||num===s.num; const actOk=a===s.act;
       if(actOk&&ingOk&&numOk){ b.classList.add("right"); for(const k of Object.keys(s.ing||{})) meet(wordFor(L.noun(k))?.id||""); toast("¡Muy bien!"); si++; bowl={}; num=null; miss=0;
-        if(si>=r.steps.length){ const fresh=[...new Set(r.steps.flatMap(x=>Object.keys(x.ing||{})))].filter(x=>CROPS.includes(x)&&G.fridge[x]>0); for(const x of fresh) G.fridge[x]--; if(fresh.length){ G.fridge[r.dish]=(G.fridge[r.dish]||0)+1; setTimeout(()=>toast("🌱 עם ירקות מהגינה שלך: עוד מנה!"),1200); } G.fridge[r.dish]=(G.fridge[r.dish]||0)+r.n; G.recipes[r.id+"_n"]=(G.recipes[r.id+"_n"]||0)+1; saveG(); earn(10); bump("f",10); say("¡Qué rico! "+r.es); }
+        if(si>=r.steps.length){ for(const [x,n] of Object.entries(needOf(r))) if(!STAPLES.includes(x)) G.fridge[x]=Math.max(0,(G.fridge[x]||0)-n); G.fridge[r.dish]=(G.fridge[r.dish]||0)+r.n; G.recipes[r.id+"_n"]=(G.recipes[r.id+"_n"]||0)+1; saveG(); earn(r.steps.length*2+4); bump("f",10); confetti(40); say("¡Qué rico! "+r.es); }
         setTimeout(()=>draw(root),500); return; }
       miss++; b.classList.add("wrongx");
       const why=[]; if(!actOk) why.push("הפעולה לא נכונה"); if(!ingOk) why.push(want?"המצרכים או הכמות לא מתאימים":"בשלב הזה לא צריך להוסיף מצרכים, אפשר לרוקן את הקערה"); if(!numOk) why.push("המספר לא נכון");
       fb.innerHTML=`<div class="fix">${esc(why.join(" · "))}.${miss>=2?` רמז: <span>${esc(s.he)}</span>`:""}${miss>=3?` · הפעולה: <b lang="es">${esc(C.actEs[s.act]||s.act)}</b>`:""}</div>`; });
   };
+  if(!G.cookStart){ G.cookStart=1; for(const [x,n] of Object.entries({tomate:2,cebolla:1,aceite:6,sal:10,huevo:6,harina:4,dulcedeleche:1})) G.fridge[x]=(G.fridge[x]||0)+n; saveG(); setTimeout(()=>toast("🧺 גרסיאלה השאירה לך מצרכים לשני המתכונים הראשונים"),600); }
   openSheet("המטבח", "", draw);
 }
 // ================= paint walls & floors =================
@@ -1376,20 +1455,205 @@ function openPlot(i){
 }
 
 // ================= functional furniture =================
-const FURN_ACT={tele:"tv",estante:"books",tocadiscos:"music",guitarra:"music",piano:"music",karaoke:"karaoke",telescopio:"stars",cama:"sleep",futon:"sleep",dosel:"sleep",heladera:"food",hornalla:"cook",banadera:"wash",onsen:"wash",mate:"mate",pecera:"fish",sillon:"rest",sofa:"rest",mesa:"host",kotatsu:"host",parrilla:"host"};
-function furnAct(f){
-  const a=FURN_ACT[f.id]; const k=dayKey(Date.now()); G.fun=G.fun||{};
-  const once=(key,ms)=>{ const t=G.fun[key]||0; if(Date.now()-t<ms) return false; G.fun[key]=Date.now(); saveG(); return true; };
-  if(!a){ petBubble(L.noun(f.id[0])?"":"",""); say(L.noun(f.id)); toast(L.noun(f.id)+" = "+L.he(f.id)); return; }
-  if(a==="tv") return openListen("tv");
-  if(a==="books") return openStories();
-  if(a==="music"||a==="karaoke") return openSongs(a==="karaoke");
-  if(a==="stars") return openStars();
-  if(a==="sleep") return care("sleep"); if(a==="food") return care("food"); if(a==="wash") return care("wash"); if(a==="cook") return openCook(); if(a==="host") return openHost();
-  if(a==="mate"){ if(once("mate",30*MIN)) bump("f",8); petBubble("¿Unos mates? ¡Qué rico!","נשתה מאטה? איזה טעים!"); say("¿Unos mates? ¡Qué rico!"); return; }
-  if(a==="fish"){ if(once("fish",30*MIN)) bump("f",5); petBubble("Mirá los pececitos, ¡qué lindos!","תראי את הדגיגים, כמה חמודים!"); say("Mirá los pececitos, ¡qué lindos!"); return; }
-  if(a==="rest"){ if(once("rest",30*MIN)) bump("s",8); petBubble("Ahhh, qué cómodo es este sillón.","אהה, כמה נוחה הכורסה הזאת."); say("Ahhh, qué cómodo es este sillón."); return; }
+// Everything in the rooms answers a tap, at home, at friends' houses and in the club.
+const FURN_ACT={bola:"party",tele:"tv",estante:"books",tocadiscos:"music",guitarra:"guitar",bandoneon:"bandoneon",piano:"piano",bombo:"bombo",karaoke:"karaoke",telescopio:"stars",cama:"sleep",futon:"sleep",dosel:"sleep",heladera:"food",hornalla:"cook",horno:"cook",banadera:"wash",onsen:"wash",pecera:"fish",mesa:"host",kotatsu:"host",parrilla:"host",
+  reloj:"clock",cucu:"clock",calendario:"calendar",globoterraqueo:"globe",cuadro:"picture",espejo:"mirror",ropero:"closet",lampara:"light",lamparapie:"light",linterna:"light",farol:"light"};
+const MINE_ONLY=new Set(["host","cook","sleep","food","wash","closet","party"]);
+const once=(key,ms)=>{ G.fun=G.fun||{}; const t=G.fun[key]||0; if(Date.now()-t<ms) return false; G.fun[key]=Date.now(); saveG(); return true; };
+const itemPic = id => { if(id!=="reloj") return ART.ITEMS[id]||""; const d=new Date(); return `<span class="clk">${ART.clock(d.getHours(),d.getMinutes())}</span>`; };
+function fly(el,e,n=3){ for(let i=0;i<n;i++){ const s=document.createElement("span"); s.className="emo"; s.textContent=e; s.style.left=(20+Math.random()*60)+"%"; s.style.animationDelay=i*.18+"s"; el.appendChild(s); setTimeout(()=>s.remove(),2300); } }
+function tapFurn(id,el,mine){
+  sfx("pop"); lastPet=Date.now(); el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing");
+  if(el.dataset.call){ delete el.dataset.call; el.querySelector(".bubble")?.remove(); const d=gday(); d.calls=(d.calls||0)+1; if(d.calls<=8) earn(2,el); }
+  meet(wordFor(L.noun(id))?.id||"");
+  const x=parseFloat(el.style.left), y=parseFloat(el.style.top), R0=getRoom(room); walkTo(clamp(x+(x>50?-14:14),8,92),clamp(y+12,...R0.floor));
+  const a=FURN_ACT[id]; if(a==="light") return tapLight(el); if(a&&(mine||!MINE_ONLY.has(a))) return setTimeout(()=>furnAct(id,el,mine),260);
+  moment(id,el);
 }
+function furnAct(id,el,mine){ const a=FURN_ACT[id];
+  ({party:homeParty,tv:()=>openListen("tv"),books:openStories,music:openVinyl,guitar:()=>openGuitar("guitarra"),bandoneon:()=>openGuitar("bandoneon"),piano:openPiano,bombo:openBombo,karaoke:()=>openSongs(true),stars:openStars,sleep:()=>care("sleep"),food:()=>care("food"),wash:()=>care("wash"),cook:()=>openCook(id),
+    host:()=>G.hostDay===dayKey(Date.now())?moment(id,el):openHost(),clock:openClock,calendar:openCalendar,globe:openGlobe,picture:openPicture,mirror:openMirror,closet:openCloset,fish:openPeces}[a])(); }
+// a line, and every second tap a quick question
+function moment(id,el){
+  const o=L.objetos?.[id], n=(moment.n=moment.n||{}), k=n[id]=(n[id]||0)+1; const who=mineWho();
+  if(!o){ petBubble(cap(L.noun(id))+".",L.he(id)); say(L.noun(id),who); return; }
+  fly(el,o.e); act($("pet"),"jump");
+  if(k%2||!o.q){ const l=o.l[(k>>1)%o.l.length]; petBubble(l[0],l[1],5000); say(l[0],who); if(once("obj",15*MIN)) bump("f",5); return; }
+  setTimeout(()=>quiz(cap2(L.he(id)),{who:petMini(),voice:"pet",n:1,key:"obj_"+id,coins:2,make:()=>({es:o.q.q[0],he:o.q.q[1],opts:o.q.o.map((t,i)=>({t,ok:!i})),after:o.q.r})}),300);
+}
+const mineWho=()=>({who:"pet"}), cap=s=>s.replace(/^./,c=>c.toUpperCase()), cap2=s=>s.replace(/\s*\(.*\)/,"");
+function applyLight(){ $("oscuro")?.remove(); if(!G.off?.[room]) return; const d=document.createElement("div"); d.id="oscuro"; $("stage").insertBefore(d,$("spots")); }
+function tapLight(el){ G.off=G.off||{}; const off=!G.off[room]; if(off) G.off[room]=1; else delete G.off[room]; applyLight(); saveG(); const l=L.luz[off?"off":"on"]; petBubble(l[0],l[1],4500); say(l[0],{who:"pet"}); fly(el,off?"🌙":"💡",2); for(const w of [off?"apagar":"prender","la luz"]) meet(wordFor(w)?.id||""); if(once("luz",30*MIN)) bump("f",4); }
+// now and then something in the room calls you
+let nextCall=Date.now()+14e3;
+function objCall(){ if(Date.now()<nextCall||!L.llaman) return false; nextCall=Date.now()+(24+Math.random()*22)*1000;
+  const els=[...$("spots").querySelectorAll("[data-fu],[data-fx]")].map(el=>[el,el.dataset.fx||G.furn.find(f=>f.u===el.dataset.fu)?.id]).filter(x=>x[1] in L.llaman); if(!els.length) return false;
+  const [el,id]=rnd(els), d=new Date(), l=L.llaman[id]||[cap(L.hora(d.getHours(),d.getMinutes()))+".","זו השעה עכשיו"]; el.dataset.call="1"; el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing"); npcSay(el,l,11e3); fly(el,id==="reloj"||id==="cucu"?"⏰":"❗",1); setTimeout(()=>{ delete el.dataset.call; },12e3); return true; }
+
+// ================= a small quiz used by many objects =================
+function quiz(title,o){ openSheet(title,"",root=>quizIn(root,o),()=>{ o.close?.(); }); }
+function quizIn(root,o){
+  const N=o.n||4; let i=0, good=0;
+  const ask=()=>{ if(!root.isConnected) return; const q=o.make(i), opts=q.keep?q.opts:shuffle(q.opts); let miss=0; const hide=q.listen&&canSpeak();
+    root.innerHTML=`${o.top||""}${N>1?`<div class="progress"><i style="width:${100*i/N}%"></i></div>`:""}${sayBlock(q.who||o.who||petMini(),q.es,q.he,hide)}${q.pic||""}<div class="${q.grid?"choices":"col"}" style="margin-top:12px">${opts.map((x,j)=>`<button class="choice ${q.grid?"":"wide"}" data-q="${j}">${x.pic||""}<span ${x.he?"":'class="es" lang="es" dir="ltr"'} style="font-size:${q.grid?17:18}px">${esc(x.t)}</span></button>`).join("")}</div><div id="qres"></div>`;
+    const V={who:q.voice||o.voice||"pet"}; wireSay(root,q.es); q.wire?.(root); o.wire?.(root); if(q.play) q.play(); else if(S.settings.autoplay||hide) say(q.es,V);
+    root.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ const x=opts[+b.dataset.q]; if(!x.ok){ miss++; b.classList.add("wrongx"); b.disabled=true; sfx("pop"); if(x.why) toast(x.why); else if(!x.he) say(x.t,V); if(miss>1) root.querySelector(".say [data-tr]")?.click(); return; }
+      root.querySelectorAll("[data-q]").forEach(z=>z.disabled=true); b.classList.add("right"); if(!miss) good++; sfx("star"); const a=q.after; say((x.he?"":x.t.replace(/([^.!?])$/,"$1."))+(a?" "+a[0]:"")||x.t,V);
+      const last=++i>=N; root.querySelector("#qres").innerHTML=`${a?`<div class="msg them open" style="margin-top:10px"><div lang="es" dir="ltr">${esc(a[0])}</div><div class="tr">${esc(a[1])}</div></div>`:""}<button class="pri big" id="qnext">${last?"סיום":"הבא"}</button>`; const nx=root.querySelector("#qnext"); nx.onclick=()=>last?end():ask(); nx.scrollIntoView({block:"nearest"}); }); };
+  const end=()=>{ const d=gday(), k="q_"+(o.key||"x"), first=!d[k]; d[k]=1; saveG(); bump("f",N>1?10:4); const coins=first?(o.coins||6):1;
+    if(o.end){ earn(coins,root.querySelector("#qnext")); return o.end(good,first); }
+    if(N===1){ earn(coins,root.querySelector("#qnext")); closeSheet(); return; }
+    confetti(40); root.innerHTML=`${o.top||""}${sayBlock(o.who||petMini(),L.musica.bravo[0].replace(/¡Otra.*/,"").trim(),"בראבו!",false)}<p>${good} מתוך ${N} בניסיון ראשון.</p><button class="pri big" id="qmore">עוד סיבוב</button><button class="big" id="qbye">לחזור לחדר</button>`; wireSay(root,""); o.wire?.(root); say("¡Bravo!",{who:o.voice||"pet"}); earn(coins,root.querySelector("#qmore")); root.querySelector("#qmore").onclick=()=>{ i=0; good=0; ask(); }; root.querySelector("#qbye").onclick=closeSheet; };
+  ask();
+}
+const pickN=(a,n,not)=>shuffle(a.filter(x=>x!==not)).slice(0,n);
+
+// ================= instruments and songs =================
+const C4=261.63, hzC=n=>C4*Math.pow(2,n/12);
+function songOut(){ if(!SND.song){ SND.song=SND.ctx.createGain(); SND.song.gain.value=.9; SND.song.connect(SND.out); } return SND.song; }
+function songStop(){ SND.tok=(SND.tok||0)+1; if(SND.song){ const g=SND.song; SND.song=null; g.gain.cancelScheduledValues(SND.ctx.currentTime); g.gain.setTargetAtTime(0,SND.ctx.currentTime,.05); setTimeout(()=>g.disconnect(),500); } }
+function reed(f,t,dur,vol,dest){ const c=SND.ctx, g=c.createGain(), lp=c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=1500; g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(vol,t+.05); g.gain.setValueAtTime(vol,t+Math.max(.06,dur-.08)); g.gain.linearRampToValueAtTime(.0001,t+dur); g.connect(lp); lp.connect(dest); for(const d of [-4,5]){ const o=c.createOscillator(); o.type="sawtooth"; o.frequency.value=f; o.detune.value=d; o.connect(g); o.start(t); o.stop(t+dur+.05); } }
+function pluck(f,t,vol,dest,len=1.3){ tone(f,t,len,vol,"triangle",dest); tone(f*2,t,len*.5,vol*.35,"sine",dest); }
+function strum(ch,t,inst,dest,len){ const n=L.acordes[ch]; if(inst==="bandoneon"){ n.forEach(x=>reed(hzC(x-12),t,len||.7,.035,dest)); return; } [n[0]-24,n[0]-12,n[1]-12,n[2]-12,n[0],n[1]].forEach((x,i)=>pluck(hzC(x),t+i*.022,.1,dest,len)); }
+// one line of a song: bass and chords in its style, and the tune on top. returns its length in seconds
+function schedLine(s,li,t,out,tune=true){
+  const l=s.lines[li], b=s.bt, pb=s.per; l.ch.forEach((c,i)=>{ const n=L.acordes[c], t0=t+i*pb*b, root=hzC(n[0]-24), ch=(at,v,len)=>n.forEach(x=>tone(hzC(x-12),t0+at*b,len*b,v,"triangle",out));
+    if(s.st==="vals"){ tone(root,t0,b*1.1,.2,"triangle",out); ch(1,.045,.7); ch(2,.045,.7); }
+    else if(s.st==="tango"){ tone(root,t0,b*.5,.2,"triangle",out); ch(0,.05,.35); tone(hzC(n[2]-24),t0+b,b*.5,.16,"triangle",out); ch(1,.05,.35); }
+    else if(s.st==="cumbia"){ tone(root,t0,b*.9,.22,"triangle",out); ch(.5,.05,.3); ch(1.5,.05,.3); tone(hzC(n[2]-24),t0+b*1.5,b*.4,.14,"triangle",out); [0,.5,.75,1,1.5,1.75].forEach(x=>tone(5200,t0+x*b,.03,.018,"square",out)); }
+    else [0,2,1,2].forEach((k,j)=>pluck(hzC(n[k]-12),t0+j*b*pb/4,.07,out,b*1.5)); });
+  if(tune){ let at=0; for(const [n,d] of l.mel){ if(n!==null){ if(s.st==="tango") reed(hzC(n),t+at*b,d*b*.95,.05,out); else { tone(hzC(n),t+at*b,d*b*1.15,.15,"triangle",out); tone(hzC(n+12),t+at*b,d*b*.6,.035,"sine",out); } } at+=d; } }
+  return pb*4*b; }
+async function playSong(s,{voice=true,onLine,from=0}={}){
+  recStop(); songStop(); sndInit(); const tok=SND.tok, live=()=>tok===SND.tok; await wait(60);
+  for(let i=from;i<4;i++){ if(!live()) return false; onLine?.(i); let ms=s.per*4*s.bt*1000; const c=SND.ctx, t0=Date.now(); if(c&&c.state==="running"&&soundOn()) ms=schedLine(s,i,c.currentTime+.1,songOut())*1000;
+    if(voice){ await wait(150); if(!live()) return false; await Promise.race([say(s.lines[i].es,{rate:.88,who:"kitsune"}),wait(9000)]); } await wait(Math.max(0,ms-(Date.now()-t0))); }
+  return live(); }
+// keep a record playing while walking around the room
+function recStart(s){ songStop(); sndInit(); SND.rec=s; SND.recI=0; SND.recEnd=Date.now()+90e3; if(SND.ctx) SND.next=SND.ctx.currentTime+.2; act($("pet"),"dance",9000); }
+function recStop(){ if(SND.rec){ SND.rec=null; songStop(); } }
+function recNote(){ if(lifePaused()) return; const el=$("spots").querySelector('[data-fx="tocadiscos"],[data-fx="bandoneon"]')||[...$("spots").querySelectorAll("[data-fu]")].find(e=>G.furn.find(f=>f.u===e.dataset.fu)?.id==="tocadiscos")||$("pet"); fly(el,"🎵",2); const l=SND.rec.lines[(SND.recI-1)%4]; if(SND.recI%2) petBubble("♪ "+l.es,l.he,5000); if(Math.random()<.5) act($("pet"),"dance",3500); for(const a of actors) if(Math.random()<.5) act(a.el,"dance",3000); }
+const soundOff = () => soundOn()?"":`<div class="task">🔇 הצלילים כבויים, אז תשמעי רק את המילים. <button class="pri" id="sndon">להדליק צלילים</button></div>`;
+const wireSnd = (root,redraw) => root.querySelector("#sndon")?.addEventListener("click",()=>{ toggleSound(); redraw(); });
+const discSVG = c => `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#2b2536"/><g fill="none" stroke="#4a4258" stroke-width="1"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="24"/></g><path d="M50 50 L20 12 A48 48 0 0 1 40 3z" fill="#fff" opacity=".12"/><circle cx="50" cy="50" r="18" fill="${c[0]}"/><path d="M50 32 a18 18 0 0 1 18 18 h-18z" fill="${c[1]}"/><circle cx="50" cy="50" r="3" fill="#fff"/></svg>`;
+
+function openVinyl(){
+  const P=L.canciones; let s=null, playing=-1; G.disc=G.disc||{};
+  const end=()=>{ if(!openVinyl.keep) songStop(); openVinyl.keep=false; };
+  const list=root=>{ songStop(); s=null; root.innerHTML=`${soundOff()}${sayBlock(petMini(),L.musica.vinyl[0],L.musica.vinyl[1],false)}
+      <div class="discs">${P.map((x,i)=>`<button data-d="${i}">${discSVG(x.c)}<span class="es" lang="es">${esc(x.es)}</span><small class="muted">${esc(x.he)}</small>${G.disc[x.id]?`<small>${"⭐".repeat(G.disc[x.id])}</small>`:""}</button>`).join("")}</div>
+      <h3>שירים אמיתיים מארגנטינה</h3><p class="muted">נפתחים ביוטיוב, מחוץ למשחק. כדאי להקשיב פעם אחת בלי לקרוא, ולתפוס מילים שאת מכירה.</p>
+      <div class="col">${L.famosas.map(([t,a,d])=>`<a class="choice wide" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t+" "+a)}"><b lang="es">▶ ${esc(t)}</b><small lang="es">${esc(a)}</small><small class="muted">${esc(d)}</small></a>`).join("")}</div>`;
+    wireSay(root,""); wireSnd(root,()=>list(root)); root.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ s=P[+b.dataset.d]; playing=-1; player(root); $("sh-body").scrollTop=0; play(root); }); };
+  const play=async root=>{ const me=s; playing=0; const ok=await playSong(s,{onLine:i=>{ playing=i; if(root.querySelector(".rec")&&s===me) mark(root); }}); if(ok&&s===me&&root.querySelector(".rec")){ playing=-1; mark(root); if(once("music",30*MIN)) bump("f",12); } };
+  const mark=root=>{ root.querySelector(".rec").classList.toggle("spin",playing>=0); root.querySelectorAll("[data-sl]").forEach((b,i)=>b.classList.toggle("playing",i===playing)); root.querySelector("#vp").textContent=playing>=0?"⏹ לעצור":"▶ להשמיע שוב"; };
+  const player=root=>{ root.innerHTML=`<button class="ghost" id="vback">→ לכל התקליטים</button>${soundOff()}<div class="rec">${discSVG(s.c)}</div><h2 class="es" lang="es" style="text-align:center;margin:4px 0">${esc(s.es)}</h2>
+      <div class="row" style="justify-content:center"><button class="pri" id="vp">▶</button><button id="vroom">🎶 שימשיך לנגן בחדר</button></div>
+      <div class="story" style="margin-top:10px">${s.lines.map((l,i)=>`<button class="sent" data-sl="${i}"><span class="es" lang="es">${esc(l.es)}</span><div class="he">${esc(l.he)}</div></button>`).join("")}</div>
+      <p class="muted">לחיצה על שורה: לשמוע אותה לבד, עם תרגום.</p><button class="pri big" id="vq">❓ שאלות על השיר</button>`;
+    mark(root); wireSnd(root,()=>player(root)); root.querySelector("#vback").onclick=()=>list(root);
+    root.querySelector("#vp").onclick=()=>{ if(playing>=0){ songStop(); stopSpeak(); playing=-1; mark(root); } else play(root); };
+    root.querySelector("#vroom").onclick=()=>{ openVinyl.keep=true; closeSheet(); recStart(s); };
+    root.querySelectorAll("[data-sl]").forEach(b=>b.onclick=()=>{ songStop(); playing=-1; mark(root); b.classList.toggle("open"); say(s.lines[+b.dataset.sl].es,{rate:.85,who:"kitsune"}); });
+    root.querySelector("#vq").onclick=()=>{ songStop(); stopSpeak(); ask(root); }; };
+  const ask=root=>{ const li=Math.floor(Math.random()*4), words=s.lines[li].es.split(" ").filter(w=>bare(w).length>3), w=rnd(words), others=pickN(uniq(P.filter(x=>x!==s).flatMap(x=>x.lines).flatMap(l=>l.es.split(" ")).map(bare).filter(x=>x.length>3&&x!==bare(w))),2), oi=Math.floor(Math.random()*3);
+    const extra=[()=>({es:s.lines[li].es,he:s.lines[li].he,listen:true,pic:`<p class="muted" style="margin:8px 0 0">איזו מילה חסרה בשורה ששמעת?</p><div class="es gap" lang="es">${esc(s.lines[li].es.replace(w,w.replace(bare(w),"____")))}</div>`,opts:[bare(w),...others].map((t,i)=>({t,ok:!i}))}),
+      ()=>({es:s.lines[oi].es,he:s.lines[oi].he,pic:`<p class="muted" style="margin:8px 0 0">איזו שורה באה אחריה?</p>`,opts:[s.lines[oi+1].es,...pickN(s.lines.map(l=>l.es),2,s.lines[oi+1].es)].filter((x,i)=>i===0||x!==s.lines[oi].es).map((t,i)=>({t,ok:!i}))})];
+    const qs=s.q.map(q=>()=>({es:q[0][0],he:q[0][1],opts:q[1].map((t,i)=>({t,ok:!i}))})).concat(extra);
+    quizIn(root,{n:qs.length,key:"disc_"+s.id,coins:8,voice:"kitsune",who:ART.NPCS.kitsune.draw(),make:i=>qs[i](),end:(good,first)=>{ const st=good>=5?3:good>=3?2:1; G.disc[s.id]=Math.max(G.disc[s.id]||0,st); saveG(); confetti(50); sfx("level"); root.innerHTML=`<div class="rec spin">${discSVG(s.c)}</div><h2 style="text-align:center">${"⭐".repeat(st)}</h2>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>${good} מתוך ${qs.length} בניסיון ראשון.</p><button class="pri big" id="v1">עוד תקליט</button><button class="big" id="v2">🎸 לנגן את השיר הזה בגיטרה</button>`; wireSay(root,""); root.querySelector("#v1").onclick=()=>list(root); root.querySelector("#v2").onclick=()=>openGuitar("guitarra",s); }}); };
+  openSheet("הפטיפון","",list,end); if(S.settings.autoplay) say(L.musica.vinyl[0],{who:"pet"});
+}
+const bare = w => w.replace(/[^a-záéíóúüñ]/gi,"").toLowerCase();
+
+// play along: each piece of the song has its chord; every line has one piece missing
+function openGuitar(inst,song){
+  const P=L.canciones, tango=inst==="bandoneon"; let s=song||(tango?P.filter(x=>x.st==="tango"):P)[Math.floor(Math.random()*(tango?2:P.length))], li=0, ci=0, hole=2, err=0, free=false, opts=null;
+  const out=()=>{ sndInit(); return SND.ctx&&SND.ctx.state==="running"&&soundOn()?songOut():null; };
+  const ring=(ch,len)=>{ const o=out(); if(o) strum(ch,SND.ctx.currentTime+.01,inst,o,len||1.4); };
+  const chords=()=>uniq(s.lines.flatMap(l=>l.ch));
+  const whole=(p,i)=>p[i].length>4&&!(i>0&&L.cutWord(p[i-1],p[i]))&&!(i<3&&L.cutWord(p[i],p[i+1]));
+  const newLine=()=>{ ci=0; const p=s.lines[li].p, can=[0,1,2,3].filter(i=>whole(p,i)); hole=can.length?rnd(can):-1; if(hole<0) return; opts=shuffle([p[hole],...pickN(uniq(P.filter(x=>x!==s).flatMap(x=>x.lines).flatMap(l=>l.p.filter((_,i)=>whole(l.p,i)))),2,p[hole])]); };
+  const pic=()=>ART.ITEMS[inst];
+  const draw=root=>{
+    const tabs=`<div class="tabs"><button data-gm="0" aria-pressed="${!free}">🎵 לנגן שיר</button><button data-gm="1" aria-pressed="${free}">✨ חופשי, עם מילות היום</button></div>`;
+    if(free){ root.innerHTML=`${tabs}${soundOff()}<div class="inst" id="ipic">${pic()}</div><div id="fw" class="fword"><span class="muted">כל אקורד מביא מילה מהיום</span></div><div class="chords">${Object.keys(L.acordes).map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div>`;
+      let q=[]; root.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ ring(b.dataset.c); hit(root,b); if(!q.length) q=shuffle(focusItems()); const w=q.pop(); if(w){ root.querySelector("#fw").innerHTML=`<b class="es" lang="es">${esc(w.es)}</b><span>${esc(w.he)}</span>`; meet(w.id); clearTimeout(draw.h); draw.h=setTimeout(()=>say(w.es,{who:"kitsune"}),350); } if(once("guitar",30*MIN)) bump("f",10); }); }
+    else if(li>=4){ const d=gday(), k="gt_"+s.id, first=!d[k]; d[k]=1; saveG(); bump("f",14); confetti(60); sfx("level");
+      root.innerHTML=`${tabs}<div class="inst dance">${pic()}</div>${sayBlock(petMini(),L.musica.bravo[0],L.musica.bravo[1],false)}<p>ניגנת את <bdi lang="es">${esc(s.es)}</bdi>${err?`, עם ${err===1?"טעות אחת":err+" טעויות"}`:" בלי אף טעות!"}.</p><button class="pri" id="gplay">▶ לשמוע את כל השיר</button><button class="pri big" id="gnext2">שיר אחר</button>`;
+      wireSay(root,""); earn(first?(err<3?10:7):2,root.querySelector("#gnext2")); root.querySelector("#gplay").onclick=()=>playSong(s); root.querySelector("#gnext2").onclick=()=>{ songStop(); s=rnd(P.filter(x=>x!==s)); li=0; err=0; newLine(); draw(root); }; }
+    else { const l=s.lines[li], ask=ci===hole;
+      root.innerHTML=`${tabs}${soundOff()}<div class="chips" style="margin-top:8px"><button id="gpick">🎼 <bdi lang="es">${esc(s.es)}</bdi> ▾</button></div><div class="progress"><i style="width:${(li*4+ci)*100/16}%"></i></div><div class="inst" id="ipic">${pic()}</div>
+        <div class="gline" dir="ltr">${l.p.map((x,i)=>`<div class="${i<ci?"done":i===ci?"now":""}"><b lang="es">${i===hole&&ci<=hole?"?":l.ch[i]}</b><span lang="es">${i===hole&&ci<=hole?"____":esc(x)}${L.cutWord(l.p[i],l.p[i+1]||"")&&i!==hole?"-":""}</span></div>`).join("")}</div>
+        <p class="muted" style="text-align:center">${esc(l.he)}</p>
+        ${ask?`<h3>מה חסר בשיר?</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-o="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o)}</span></button>`).join("")}</div>`:`<div class="chords">${chords().map(c=>`<button data-c="${c}"><b lang="es">${c}</b><small lang="es">${esc(L.acordeEs[c])}</small></button>`).join("")}</div><p class="muted">לחצי על האקורד שמעל החלק המודגש.</p>`}`;
+      const step=(b)=>{ ring(l.ch[ci],ci===3?2:1.4); hit(root,b); ci++; if(ci<4) setTimeout(()=>root.isConnected&&root.querySelector(".gline")&&draw(root),200); else { draw(root); const at=li; root.querySelectorAll("[data-c],[data-o]").forEach(x=>x.disabled=true); say(l.es,{rate:.88,who:"kitsune"}); setTimeout(()=>{ if(!root.querySelector(".gline")||li!==at||free) return; li++; if(li<4) newLine(); draw(root); },Math.max(2600,l.es.length*85)); } };
+      root.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ if(b.dataset.c===l.ch[ci]) step(b); else { err++; b.classList.add("wrongx"); const o=out(); if(o) tone(98,SND.ctx.currentTime,.25,.12,"square",o); toast(`צריך ${ltr(l.ch[ci])} (${ltr(L.acordeEs[l.ch[ci]])})`); setTimeout(()=>b.classList.remove("wrongx"),400); } });
+      root.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{ if(opts[+b.dataset.o]===l.p[hole]){ b.classList.add("right"); step(b); } else { err++; b.classList.add("wrongx"); say(l.es,{rate:.85,who:"kitsune"}); } });
+      root.querySelector("#gpick").onclick=()=>{ songStop(); root.innerHTML=`<h3>איזה שיר?</h3><div class="col">${P.map((x,i)=>`<button class="choice wide" data-gp="${i}"><b class="es" lang="es">${esc(x.es)}</b><small class="muted">${esc(x.he)}</small></button>`).join("")}</div>`; root.querySelectorAll("[data-gp]").forEach(b=>b.onclick=()=>{ s=P[+b.dataset.gp]; li=0; err=0; newLine(); draw(root); }); }; }
+    wireSnd(root,()=>draw(root)); root.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{ free=b.dataset.gm==="1"; if(!free&&li>=4){ li=0; err=0; newLine(); } draw(root); });
+  };
+  const hit=(root,b)=>{ const p=root.querySelector("#ipic"); if(p){ p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake"); fly(p,"🎵",2); } b?.classList.add("hit"); setTimeout(()=>b?.classList.remove("hit"),250); };
+  newLine(); recStop(); openSheet(tango?"הבנדוניאון":"הגיטרה","",draw,songStop); const l=L.musica[tango?"bandoneon":"guitar"]; toast(l[1]); say(l[0],{who:"pet"});
+}
+
+function openPiano(){
+  const N=[0,2,4,5,7,9,11,12], col=["#ef4b5c","#ff9a3c","#ffd23f","#5bbf6a","#4b8cef","#6f52b8","#ff8fbf","#ef4b5c"]; let seq=[], at=0, best=(G.fun?.piano)||0, lock=false, free=false;
+  const play=i=>{ sndInit(); if(SND.ctx&&SND.ctx.state==="running"&&soundOn()) pluck(hzC(N[i]),SND.ctx.currentTime+.01,.24,songOut(),1.1); };
+  const names=()=>seq.map(i=>L.notas[i]).join(", ")+".";
+  const next=()=>{ if(seq.length<2) seq=[Math.floor(Math.random()*8),Math.floor(Math.random()*8)]; else seq.push(Math.floor(Math.random()*8)); at=0; };
+  const demo=async root=>{ lock=true; await say(`Tocá ${names()}`,{who:"pet",rate:.85}); for(const i of seq){ const k=root.querySelector(`[data-k="${i}"]`); if(!k) return; play(i); k.classList.add("hit"); await wait(380); k.classList.remove("hit"); await wait(70); } lock=false; };
+  const draw=root=>{ root.innerHTML=`<div class="tabs"><button data-pm="0" aria-pressed="${!free}">🎹 לחזור על התווים</button><button data-pm="1" aria-pressed="${free}">✨ חופשי</button></div>${soundOff()}${free?"":`${sayBlock(petMini(),`Tocá ${names()}`,"נגני: "+names(),true)}<p class="muted">${seq.length} תווים · השיא שלך: ${best}</p>`}
+      <div class="keys" dir="ltr">${N.map((_,i)=>`<button data-k="${i}" style="--k:${col[i]}"><span lang="es">${L.notas[i]}</span></button>`).join("")}</div>${free?`<p class="muted">כל תו אומר את השם שלו.</p>`:`<button class="big" id="pdemo">🔁 לשמוע שוב</button>`}`;
+    wireSay(root,`Tocá ${names()}`); wireSnd(root,()=>draw(root)); root.querySelector("#pdemo")?.addEventListener("click",()=>{ at=0; demo(root); });
+    root.querySelectorAll("[data-pm]").forEach(b=>b.onclick=()=>{ free=b.dataset.pm==="1"; draw(root); if(!free) demo(root); });
+    root.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.k; if(lock&&!free) return; play(i); b.classList.add("hit"); setTimeout(()=>b.classList.remove("hit"),220); if(free){ clearTimeout(draw.h); draw.h=setTimeout(()=>say(L.notas[i],{who:"pet"}),260); return; }
+      if(i===seq[at]||(L.notas[i]===L.notas[seq[at]])){ at++; if(at>=seq.length){ lock=true; const n=seq.length; G.fun=G.fun||{}; if(n>best){ best=n; G.fun.piano=n; } const d=gday(); d.piano=(d.piano||0)+1; saveG(); sfx("star"); if(d.piano<=8) earn(2,b); if(once("pianof",30*MIN)) bump("f",10); setTimeout(()=>{ if(!root.contains(b)||free) return; next(); draw(root); demo(root); },900); } }
+      else { b.classList.add("wrongx"); toast(`זה היה ${ltr(L.notas[i])}. מתחילות מהתו הראשון`); at=0; setTimeout(()=>{ if(root.contains(b)&&!free) demo(root); },700); } }); };
+  next(); recStop(); openSheet("הפסנתר","",root=>{ draw(root); demo(root); },songStop);
+}
+function openBombo(){ let n=0; const beat=()=>{ songStop(); sndInit(); const o=SND.ctx&&SND.ctx.state==="running"&&soundOn()?songOut():null, p=document.querySelector("#sh-body .inst"); const gaps=Array.from({length:n},()=>.32+Math.random()*.3); let t=.15; gaps.forEach(g=>{ if(o){ tone(82,SND.ctx.currentTime+t,.35,.5,"sine",o); tone(160,SND.ctx.currentTime+t,.08,.2,"triangle",o); } setTimeout(()=>{ if(p?.isConnected){ p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake"); } },t*1000); t+=g; }); };
+  quiz("התוף",{n:4,key:"bombo",coins:5,top:"",close:songStop,make:i=>{ n=2+Math.floor(Math.random()*(4+i*2)); const o=uniq([n,n+1,Math.max(1,n-1)]); return {es:L.bombo.ask[0],he:L.bombo.ask[1],grid:true,keep:false,pic:`<div class="inst">${ART.ITEMS.bombo}</div><button class="big" id="bagain">🥁 שוב</button>`,opts:o.map(x=>({t:L.num(x),ok:x===n})),play:async()=>{ await say(L.bombo.ask[0],{who:"pet"}); beat(); },wire:r=>{ r.querySelector("#bagain").onclick=beat; }}; }}); }
+
+// ================= clock and numbers =================
+function openClock(){
+  let mode="lee", h=0, m=0, sh=12, sm=0, lv=(G.fun?.num)||0, run=0; const R=L.reloj;
+  const now=()=>{ const d=new Date(), H=d.getHours(), M=d.getMinutes(); return {es:cap(L.hora(H,M))+(M===0?"":" "+L.parte(H)[0])+".",he:`עכשיו ${H}:${String(M).padStart(2,"0")} ${L.parte(H)[1]}`,H,M}; };
+  const rand=i=>{ h=1+Math.floor(Math.random()*12); m=rnd(i<2?[0,30,15]:i<4?[15,45,10,20,30]:[5,10,20,25,35,40,45,50,55]); };
+  const T=[["lee","🕐 מה השעה?"],["pone","👐 לכוון"],["num","🔢 מספרים"]];
+  const top=()=>{ const n=now(); return `<div class="tabs">${T.map(([k,t])=>`<button data-cm="${k}" aria-pressed="${mode===k}">${t}</button>`).join("")}</div><button class="nowt" id="cnow" data-es="${esc(n.es)}"><span class="es" lang="es">${esc(n.es)}</span><small class="muted">${esc(n.he)} · 🔊</small></button>`; };
+  const wire=root=>{ root.querySelectorAll("[data-cm]").forEach(b=>b.onclick=()=>{ mode=b.dataset.cm; start(root); }); const c=root.querySelector("#cnow"); if(c) c.onclick=()=>say(c.dataset.es,{who:"mochiAbuela"}); };
+  const wrongTimes=()=>{ const o=new Set(), me=L.hora(h,m); for(let g=0;o.size<2&&g<40;g++){ const c=rnd([[h,(60-m)%60],[h%12+1,m],[(h+10)%12+1,m],[h,rnd([0,15,30,45,10,20])]]), t=L.hora(...c); if(t!==me) o.add(t); } return [...o]; };
+  const start=root=>{ stopSpeak();
+    if(mode==="lee") quizIn(root,{n:5,key:"reloj",coins:6,top:top(),wire,voice:"mochiAbuela",who:ART.NPCS.mochiAbuela.draw(),make:i=>{ rand(i); return {es:R.ask[0],he:R.ask[1],pic:`<div class="clockbox">${ART.clock(h,m,true)}</div>`,opts:[L.hora(h,m),...wrongTimes()].map((t,j)=>({t:t+".",ok:!j})),after:i===1?[L.hora(h,m)+".",R.tips[0]]:null}; }});
+    else if(mode==="num") quizIn(root,{n:5,key:"num",coins:6,top:top(),wire,voice:"mochiAbuela",who:ART.NPCS.mochiAbuela.draw(),make:i=>{ const max=[20,60,100,1000,9999][Math.min(4,lv)], F=R.frames[i%R.frames.length], lo=F[2]||1, hi=F[3]?Math.min(F[3],Math.max(max,F[2]+20)):max; let n=lo+Math.floor(Math.random()*(hi-lo)); if(n>1000) n=Math.round(n/50)*50; const alt=new Set(); const near=n<20?[n+1,n-1,n+10,n+2]:[n+10,n-10,n+1,n+100,Number(String(n).split("").reverse().join("")),n-1]; for(const x of shuffle(near)) if(x>0&&x!==n&&alt.size<2) alt.add(x); run++; if(run%10===0){ G.fun=G.fun||{}; lv=Math.min(4,lv+1); G.fun.num=lv; saveG(); }
+        return i%2===0?{es:F[0](n),he:F[1](n),listen:true,grid:true,pic:`<p class="muted" style="margin:8px 0 0">איזה מספר שמעת?</p>`,opts:[n,...alt].map((x,j)=>({t:String(x),he:1,ok:!j})),after:[F[0](n),F[1](n)]}:{es:"¿Cómo se dice este número?",he:"איך אומרים את המספר הזה?",pic:`<div class="bignum">${n}</div>`,opts:[n,...alt].map((x,j)=>({t:L.num(x),ok:!j}))}; }});
+    else setIt(root,0); };
+  let done=0; const setIt=(root,i)=>{ if(i===0) done=0; rand(i); sh=12; sm=0; let miss=0; const target=L.hora(h,m), ask=R.set(target);
+    const draw=()=>{ root.innerHTML=`${top()}<div class="progress"><i style="width:${i*25}%"></i></div>${sayBlock(ART.NPCS.mochiAbuela.draw(),ask[0],ask[1],S.settings.listenFirst&&canSpeak()&&miss<2)}<div class="clockbox">${ART.clock(sh,sm,true)}</div><div class="row" style="justify-content:center"><button data-dh="-1" aria-label="שעה אחורה">−</button><span>שעות</span><button data-dh="1" aria-label="שעה קדימה">+</button><span style="width:14px"></span><button data-dm="-5" aria-label="חמש דקות אחורה">−</button><span>דקות</span><button data-dm="5" aria-label="חמש דקות קדימה">+</button></div><button class="pri big" id="cok">זה השעון!</button>`;
+      wire(root); wireSay(root,ask[0]); root.querySelectorAll("[data-dh]").forEach(b=>b.onclick=()=>{ sh=(sh+ +b.dataset.dh+11)%12+1; sfx("pop"); draw(); }); root.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{ sm=(sm+ +b.dataset.dm+60)%60; sfx("pop"); draw(); });
+      root.querySelector("#cok").onclick=e=>{ if(sh%12===h%12&&sm===m){ if(!miss) done++; sfx("star"); say("¡Eso! "+target+".",{who:"mochiAbuela"}); e.target.disabled=true; if(i>=3){ const d=gday(), first=!d.q_pone; d.q_pone=1; saveG(); bump("f",10); confetti(40); earn(first?6:1,e.target); } setTimeout(()=>{ if(root.contains(e.target)&&mode==="pone") setIt(root,(i+1)%4); },1900); }
+        else { miss++; toast(R.near[1]); const mine=cap(L.hora(sh,sm)); say(`No, ahora ${mine.replace(/^./,c=>c.toLowerCase())}. ${ask[0]}`,{who:"mochiAbuela"}); if(miss===2) draw(); } }; };
+    draw(); say(ask[0],{who:"mochiAbuela"}); };
+  openSheet("השעון","",root=>{ start(root); });
+}
+function openCalendar(){
+  const d=new Date(), wd=d.getDay(), mo=d.getMonth(), D=L.dias, M=L.meses, today=`Hoy es ${D[wd]} ${d.getDate()===1?"primero":L.num(d.getDate())} de ${M[mo]}.`, todayHe=`היום יום ${L.diasHe[wd]}, ${d.getDate()} ב${L.mesesHe[mo]}.`;
+  const day=(es,he,k)=>{ const r=D[(wd+k+7)%7]; return {es,he,opts:[r,...pickN(D,2,r)].map((t,j)=>({t,ok:!j}))}; };
+  const mes=(es,he,r)=>({es,he,opts:[M[r],...pickN(M,2,M[r])].map((t,j)=>({t,ok:!j}))});
+  const make=()=>{ const a=Math.floor(Math.random()*12), s=L.estacion(a); return shuffle([()=>day("¿Qué día es mañana?","איזה יום מחר?",1),()=>day("¿Qué día fue ayer?","איזה יום היה אתמול?",-1),()=>day("¿Qué día es pasado mañana?","איזה יום מחרתיים?",2)]).slice(0,2).concat([()=>mes(`¿Qué mes viene después de ${M[a]}?`,`איזה חודש בא אחרי ${L.mesesHe[a]}?`,(a+1)%12),()=>mes(`¿Qué mes viene antes de ${M[a]}?`,`איזה חודש בא לפני ${L.mesesHe[a]}?`,(a+11)%12),()=>({es:`En Argentina, ¿qué estación es en ${M[a]}?`,he:`איזו עונה בארגנטינה ב${L.mesesHe[a]}? (שם העונות הפוכות)`,opts:[s[0],...pickN(["verano","otoño","invierno","primavera"],2,s[0])].map((t,j)=>({t,ok:!j})),after:[`¡Sí! Allá, en ${M[a]}, es ${s[0]}.`,`נכון! שם ב${L.mesesHe[a]} ${s[1]}.`]})]); };
+  let qs=make(); quiz("לוח השנה",{n:5,key:"cal",coins:6,top:`<button class="nowt" id="cnow"><span class="es" lang="es">${esc(today)}</span><small class="muted">${esc(todayHe)} · 🔊</small></button>`,wire:r=>{ const b=r.querySelector("#cnow"); if(b) b.onclick=()=>say(today,{who:"pet"}); },make:i=>{ if(i===0) qs=make(); return qs[i](); }});
+}
+function openGlobe(){ const P=L.paises; let prev=[];
+  quiz("מסביב לעולם",{n:5,key:"globo",coins:6,voice:"kitsune",who:ART.NPCS.kitsune.draw(),make:i=>{ if(!i) prev=[]; const p=rnd(P.filter(x=>!prev.includes(x))), o=pickN(P,2,p); prev.push(p); const all=[p,...o], k=i%3;
+    if(k===0) return {es:`¿De qué país ${/^(los|las) /.test(p[4])?"son":"es"} ${p[4]}?`.replace(/ y (?=el|la)/," y "),he:`מאיזו מדינה ${p[5]}?`,pic:`<div class="bignum">${p[3]}</div>`,opts:all.map((x,j)=>({t:x[0],ok:!j,why:`${ltr(x[0])} = ${x[1]}`}))};
+    if(k===1) return {es:`¿Cuál es la capital de ${p[0]}?`,he:`מה עיר הבירה של ${p[1]}?`,opts:all.map((x,j)=>({t:x[2],ok:!j,why:`${ltr(x[2])}: הבירה של ${x[1]}`})),after:[`${p[2]} es la capital de ${p[0]}.`,`${ltr(p[2])} היא הבירה של ${p[1]}.`]};
+    return {es:`Quiero viajar a ${p[0]}. ¿Qué hay ahí?`,he:`אני רוצה לטוס ל${p[1]}. מה יש שם?`,opts:all.map((x,j)=>({t:cap(x[4]),ok:!j}))}; }}); }
+function openPicture(){ const Q=L.cuadros; let prev=[]; quiz("התמונה",{n:3,key:"cuadro",coins:4,make:i=>{ if(!i) prev=[]; const c=rnd(Q.filter(x=>!prev.includes(x))); prev.push(c); return {es:"¿Qué ves en el cuadro?",he:"מה את רואה בתמונה?",pic:`<div class="cuadro">${ART.SCENES[c[0]]()}</div>`,opts:[c,...pickN(Q,2,c)].map((x,j)=>({t:x[1],ok:!j,why:x[2]})),after:[c[1],c[2]]}; }}); }
+function openPeces(){ const E=L.pecera; let n; quiz("האקווריום",{n:3,key:"pecera",coins:4,make:i=>{ n=1+Math.floor(Math.random()*(5+i*2)); const c=["#ff9a3c","#ff8fbf","#ffd23f","#ef4b5c","#fff"]; const cells=shuffle(Array.from({length:12},(_,j)=>j)).slice(0,n), fish=cells.map((j,a)=>`<g transform="translate(${32+j%4*62+Math.random()*12} ${26+Math.floor(j/4)*36+Math.random()*8}) scale(${a%2?-1:1} 1)"><g class="pez" style="animation-delay:-${(a*.7).toFixed(1)}s"><ellipse rx="14" ry="9" fill="${c[a%5]}"/><path d="M-12 0 l-11 -8 v16z" fill="${c[a%5]}"/><circle cx="7" cy="-2" r="2" fill="#3a2a2a"/></g></g>`).join("");
+    const o=uniq([n,n+1,n>1?n-1:n+2]); return {es:E.ask[0],he:E.ask[1],pic:`<svg class="tank" viewBox="0 0 280 132"><rect width="280" height="132" rx="14" fill="#8fd3f4"/><path d="M0 116 q70 -12 140 0 t140 0 v16 h-280z" fill="#f3dfae"/><path d="M24 118 q-8 -18 0 -34 M250 118 q8 -22 -2 -42" stroke="#5bbf6a" stroke-width="6" fill="none" stroke-linecap="round"/>${fish}</svg>`,opts:o.map(x=>({t:E.a(x),ok:x===n}))}; }}); }
+function openMirror(){ const p=pet(), E=L.espejo, on=Object.keys(WEAR).map(s=>p.wear?.[s]).filter(Boolean), name=id=>L.indef(id), pool=Object.values(WEAR).flat().filter(x=>!on.includes(x)); const list=on.length?shuffle(on):[null];
+  quiz("המראה",{n:Math.min(3,list.length),key:"espejo",coins:4,make:i=>{ const id=list[i%list.length]; return {es:E.ask[0],he:E.ask[1],who:petMini(),pic:`<div class="mirror">${ART.pet(p,"happy")}</div>`,opts:[id?{t:E.yes(name(id)),ok:true}:{t:E.none,ok:true},...pickN(pool,2).map(x=>({t:E.yes(name(x)),ok:false,why:L.he(x)}))],after:id?[E.ok[0],E.ok[1]]:["¡Vamos de compras!","בואי נלך לקניות!"]}; }}); }
+
 function openSongs(karaoke){
   let si=Math.floor(Math.random()*L.songs.length), li=0, score=0;
   const draw=root=>{ const sg=L.songs[si];
@@ -1492,22 +1756,261 @@ function finishObra(o, paint){ const s=obra(o.id); s.st="done"; if(!G.house.room
   if(o.id==="quincho") G.furn.push({u:"parrilla"+Date.now().toString(36), id:"parrilla", room:"quincho", x:50, y:70});
   earn(15); bump("f",20); saveG(); }
 
+// ================= sound: soft generated music, ambience and effects (no files, nothing to pay) =================
+const SND={ctx:null, out:null, mus:null, next:0, i:0, party:0, duck:0, mic:false, noise:null};
+const SCALES={default:[0,2,4,7,9,12,14,16], temple:[0,1,5,7,8,12,13,17], teahouse:[0,2,5,7,9,12,14,17], bamboo:[0,3,5,7,10,12,15,17], club:[0,2,3,5,7,8,11,12]};
+const soundOn = () => G.snd!==false;
+function sndInit(){
+  if(SND.ctx){ if(SND.ctx.state==="suspended"&&!document.hidden) SND.ctx.resume().catch(()=>{}); return; }
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC||!soundOn()) return;
+  try{ const c=SND.ctx=new AC(); SND.out=c.createGain(); SND.out.gain.value=.5; SND.out.connect(c.destination);
+    SND.mus=c.createGain(); SND.mus.gain.value=0; SND.mus.connect(SND.out);
+    SND.water=c.createGain(); SND.water.gain.value=0; const len=c.sampleRate*3, buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0); let v=0; for(let i=0;i<len;i++){ v=v*.97+(Math.random()*2-1)*.03; d[i]=v*6; }
+    for(let i=0;i<4000;i++){ const k=i/4000; d[len-4000+i]=d[len-4000+i]*(1-k)+d[i]*k; }
+    const n=c.createBufferSource(); n.buffer=buf; n.loop=true; n.loopStart=4000/c.sampleRate; const f=c.createBiquadFilter(); f.type="lowpass"; f.frequency.value=900; n.connect(f); f.connect(SND.water); SND.water.connect(SND.mus); n.start();
+    SND.next=c.currentTime+.3; setInterval(musicTick,200); mixTick(); }
+  catch(e){ SND.ctx=null; }
+}
+function tone(freq,t,dur,vol,type,dest){ const c=SND.ctx, o=c.createOscillator(), g=c.createGain(); o.type=type||"triangle"; o.frequency.value=freq; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g); g.connect(dest||SND.out); o.start(t); o.stop(t+dur+.05); }
+function mixTick(){ const c=SND.ctx; if(!c) return; const party=Date.now()<SND.party; const sheet=$("sheet").classList.contains("on");
+  const v=!soundOn()||SND.mic?0:SND.duck>0?.1:party?.8:sheet?.22:.5; SND.mus.gain.setTargetAtTime(v,c.currentTime,.15);
+  SND.song?.gain.setTargetAtTime(!soundOn()||SND.mic?0:SND.duck>0?.42:.95,c.currentTime,.08);
+  SND.water.gain.setTargetAtTime({pond:.35,playa:.55,plaza:.3}[room]||0,c.currentTime,.4); }
+function musicTick(){ const c=SND.ctx; if(!c||c.state!=="running") return; mixTick(); if(SND.next<c.currentTime) SND.next=c.currentTime+.05;
+  const party=Date.now()<SND.party, sc=SCALES[room]||SCALES.default, hz=n=>220*Math.pow(2,n/12);
+  if(SND.rec&&Date.now()>SND.recEnd) recStop();
+  while(SND.next<c.currentTime+.5){ const t=SND.next, i=SND.i++;
+    if(SND.rec&&!party){ if($("sheet").classList.contains("on")){ SND.next+=.4; continue; } SND.next+=schedLine(SND.rec,SND.recI++%4,t,songOut()); recNote(); continue; }
+    if(party){ if(i%2===0) tone(hz(-24+[0,0,5,7][(i>>3)%4]),t,.18,.35,"triangle",SND.mus); if(i%4===2) tone(1800,t,.04,.06,"square",SND.mus); tone(hz(sc[(i*3+(i>>2))%8]+12),t,.16,.1,"square",SND.mus); SND.next+=.17; }
+    else { if(i%8===0) tone(hz(-12+[0,-3,5,-5][(i>>3)%4]),t,3.2,.13,"sine",SND.mus); if(Math.random()<.62){ SND.w=clamp((SND.w??3)+Math.floor(Math.random()*5)-2,0,7); tone(hz(sc[SND.w]+12),t,1.3,.1,"triangle",SND.mus); }
+      if((room==="bamboo"||room==="plaza"||room==="map")&&Math.random()<.05){ const b=2200+Math.random()*900; tone(b,t,.08,.03,"sine",SND.mus); tone(b*1.2,t+.1,.1,.03,"sine",SND.mus); }
+      SND.next+=.46; } } }
+function sfx(k){ if(!soundOn()||SND.mic) return; sndInit(); const c=SND.ctx; if(!c||c.state!=="running") return; const t=c.currentTime+.01;
+  if(k==="coin"){ tone(1047,t,.12,.1,"sine"); tone(1568,t+.07,.22,.1,"sine"); }
+  else if(k==="pop") tone(620,t,.09,.08,"sine");
+  else if(k==="star"){ [784,988,1175,1568].forEach((f,i)=>tone(f,t+i*.08,.35,.1,"triangle")); }
+  else if(k==="level"){ [523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,t+i*.13,i===6?1.2:.3,.16,"triangle")); [262,330,392].forEach(f=>tone(f,t+.78,1.4,.1,"sine")); }
+  else if(k==="boom"){ tone(90,t,.5,.3,"sine"); [1200,1500,1900].forEach((f,i)=>tone(f,t+.05+i*.05,.3,.04,"triangle")); } }
+function toggleSound(){ G.snd=!soundOn(); saveG(); if(G.snd) sndInit(); mixTick(); }
+document.addEventListener("pointerdown",()=>sndInit(),{passive:true});
+document.addEventListener("visibilitychange",()=>{ const c=SND.ctx; if(!c) return; if(document.hidden) c.suspend().catch(()=>{}); else c.resume().catch(()=>{}); });
+
+// ================= player levels: words that really stayed =================
+const LV=()=>L.levels;
+function lvState(){ G.plv=G.plv||{}; return G.plv[G.lang]||(G.plv[G.lang]={lv:1,seen:1,given:[]}); }
+const playerLv = () => lvState().lv;
+const lvNeed = lv => { const N=LV().need; return lv<=N.length?N[lv-1]:N[N.length-1]+(lv-N.length)*LV().after; };
+const lvInfo = lv => LV().list[lv-1]||LV().legend;
+const lvTitle = lv => { const i=lvInfo(lv); return i===LV().legend?`${i.t} ${lv-LV().list.length}`:i.t; };
+const lvHe = lv => { const i=lvInfo(lv); return i===LV().legend?`${i.he} ${lv-LV().list.length}`:i.he; };
+function lvWords(){ let stable=0, warm=0; for(const k in S.cards){ if(!k.endsWith("|r")) continue; const v=S.cards[k].ivl||0; if(v>=LV().stable) stable++; else if(v>=1) warm++; } return {stable,warm}; }
+function lvProgress(){ const lv=playerLv(), w=lvWords(), a=lvNeed(lv), b=lvNeed(lv+1), n=b-a, have=clamp(w.stable-a,0,n); return {lv, have, n, left:Math.max(0,b-w.stable), warm:w.warm, stable:w.stable, pct:100*have/n, wpct:clamp(100*w.warm/n,0,100-100*have/n)}; }
+const lvBarHTML = p => `<div class="lvb" role="img" aria-label="${p.have} מתוך ${p.n}"><i style="width:${p.pct}%"></i><i class="w" style="width:${p.wpct}%"></i></div>`;
+function renderLvBar(){ const b=$("lvbar"); if(!b||!L.levels) return; if(!pet()){ b.hidden=true; return; } b.hidden=false; const p=lvProgress(); b.innerHTML=`<span class="lvn">${p.lv}</span><b lang="es">${esc(lvTitle(p.lv))}</b>${lvBarHTML(p)}<small>${p.have}/${p.n} ⭐</small>`; }
+function lvGive(lv){ const st=lvState(); if(st.given.includes(lv)) return; const i=lvInfo(lv); st.given.push(lv);
+  if(i.k==="wear"&&!G.own.includes(i.id)) G.own.push(i.id);
+  if(i.k==="furn") G.furn.push({u:i.id+Date.now().toString(36),id:i.id,room:null,x:50,y:60});
+  if(i.k==="coins") G.coins+=i.n; }
+function levelCheck(){ if(!pet()||!L.levels) return; const st=lvState(), n=lvWords().stable; let up=false; while(n>=lvNeed(st.lv+1)){ st.lv++; up=true; } 
+  for(let l=2;l<=st.lv;l++) lvGive(l); if(up) saveG(); renderLvBar(); if(st.seen<st.lv) showLevelUp(); }
+const hasMascota = id => LV()?.list.some((x,i)=>x.k==="mascota"&&x.id===id&&playerLv()>i);
+const areaLv = id => { const i=LV()?.list.findIndex(x=>x.k==="area"&&x.id===id); return i>=0?i+1:0; };
+function lvPic(i){ if(i.k==="area") return ART.MAPICON[i.id]; if(i.k==="wear"){ const p=pet(), slot=slotOf(i.id); return ART.pet({...p,wear:{...(p.wear||{}),[slot]:i.id}},"happy"); } if(i.k==="mascota") return ART.mascota(i.id); if(i.k==="furn") return ART.ITEMS[i.id]; return `<span class="bigem">${i.k==="coins"?"🧰":"🎆"}</span>`; }
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+function confetti(n,host){ if(calm()) return; const c=["#ff8fab","#ffd23f","#9ddcb5","#8fd3f4","#9b7fe0","#ff9a3c"]; const f=document.createElement("div"); f.className="confetti";
+  f.innerHTML=Array.from({length:n||60},(_,i)=>`<i style="left:${Math.random()*100}%;background:${c[i%6]};animation-delay:${(Math.random()*.9).toFixed(2)}s;animation-duration:${(2+Math.random()*1.8).toFixed(2)}s;--r:${Math.round(Math.random()*900-450)}deg;--x:${Math.round(Math.random()*120-60)}px"></i>`).join(""); (host||document.body).appendChild(f); setTimeout(()=>f.remove(),4800); }
+function fireworks(){ sfx("boom"); if(calm()) return; for(let b=0;b<5;b++) setTimeout(()=>{ const f=document.createElement("div"); f.className="fw"; f.style.left=(15+Math.random()*70)+"%"; f.style.top=(12+Math.random()*34)+"%"; const h=Math.round(Math.random()*360);
+  f.innerHTML=Array.from({length:18},(_,i)=>`<i style="--a:${i*20}deg;background:hsl(${h+i%3*24} 95% 65%)"></i>`).join(""); $("stage").appendChild(f); sfx("boom"); setTimeout(()=>f.remove(),1500); },b*520); }
+const partyOpen = () => !!$("lvup");
+function closeLevelUp(){ $("lvup")?.remove(); stopSpeak(); const st=lvState(); st.seen=Math.min(st.lv,st.seen+1); saveG(); renderLvBar(); if(st.seen<st.lv) setTimeout(showLevelUp,300); else if(room==="map"||room==="home") enterRoom(room,true); }
+function showLevelUp(){
+  if(partyOpen()) return; const lv=lvState().seen+1, i=lvInfo(lv); stopSpeak(); clearTimeout(autoT);
+  const o=document.createElement("div"); o.id="lvup"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true");
+  o.innerHTML=`<div class="card"><div class="ray"></div><div class="badge">${lv}</div><h2 class="es" lang="es">¡Subiste de nivel!</h2><p class="ttl"><span lang="es" class="es">${esc(lvTitle(lv))}</span><br><small>${esc(lvHe(lv))}</small></p><div class="dancer">${ART.pet(pet(),"happy")}</div><p>${lvWords().stable} מילים כבר נשארו איתך לטווח ארוך.</p><button class="pri big" id="lvopen">🎁 לפתוח את המתנה</button></div>`;
+  document.body.appendChild(o); confetti(90,o); sfx("level"); setTimeout(()=>partyOpen()&&say(LV().up(lv),{who:"pet"}),1500);
+  o.querySelector("#lvopen").focus(); o.querySelector("#lvopen").onclick=()=>{ confetti(50,o); sfx("star"); say(i.es);
+    const go={area:"ללכת לשם עכשיו",wear:"ללבוש עכשיו",mascota:"הביתה, להגיד שלום",furn:"הביתה, לשים בחדר",emote:"להדליק עכשיו"}[i.k];
+    o.querySelector(".card").innerHTML=`<h2>${esc(i.gift)}</h2><p class="es" lang="es" style="font-size:22px;margin:0">${esc(i.es)}</p><div class="prize">${lvPic(i)}</div><p>${esc(i.d)}</p>${go?`<button class="pri big" id="lvgo">${go}</button>`:""}<button class="${go?"ghost":"pri"} big" id="lvok">${go?"אחר כך":"איזה כיף!"}</button>`;
+    const act=()=>{ const p=pet(); if(i.k==="area"){ closeSheet(); enterRoom(i.id); } else if(i.k==="wear"){ const slot=slotOf(i.id); (p.wear=p.wear||{})[slot]=i.id; saveG(); drawPet(); } else if(i.k==="emote"){ closeSheet(); doEmote(i.id); } else { closeSheet(); enterRoom("home"); } };
+    o.querySelector("#lvok").onclick=closeLevelUp; const g=o.querySelector("#lvgo"); if(g) g.onclick=()=>{ closeLevelUp(); act(); }; };
+}
+function openLevels(){
+  const p=lvProgress(), next=lvInfo(p.lv+1);
+  const near=Object.keys(S.cards).filter(k=>k.endsWith("|r")&&S.cards[k].ivl>=1&&S.cards[k].ivl<LV().stable).sort((a,b)=>S.cards[b].ivl-S.cards[a].ivl||S.cards[a].due-S.cards[b].due).map(k=>[itemById(k.split("|")[0]),S.cards[k]]).filter(x=>x[0]).slice(0,6);
+  openSheet("הרמה שלי", `<div class="lvhead"><div class="badge">${p.lv}</div><div><div class="es" lang="es" style="font-size:24px">${esc(lvTitle(p.lv))}</div><div class="muted">${esc(lvHe(p.lv))}</div></div></div>${lvBarHTML(p)}
+    <p style="margin:6px 0"><b>עוד ${p.left} מילים לרמה ${p.lv+1}.</b> ${p.warm?`<span class="muted">${p.warm} מילים כבר בדרך (הפס הבהיר).</span>`:""}</p>
+    <div class="qcard"><b>🎁 ברמה ${p.lv+1}: ${esc(next.gift)}</b><small class="muted">${esc(next.d)}</small></div>
+    <p class="muted">מילה נספרת כשזכרת אותה שוב אחרי הפסקה של כמה ימים, לא כשרק ראית אותה. רמה שהגעת אליה לא יורדת אף פעם, גם אם מילים נחלשות.</p>
+    <button class="pri big" id="lvstudy">לחזק מילים עכשיו</button>
+    ${near.length?`<h3>הכי קרובות להיספר</h3><div class="list">${near.map(([it,c])=>`<div class="it"><button class="ghost icon" data-ln="${esc(it.id)}" style="padding:4px" aria-label="להשמיע">${SPK}</button><div><div class="es" lang="es" style="font-size:17px">${esc(it.es)}</div><div class="muted">${esc(it.he)}</div></div><small class="muted">${c.due<=dayAt(Date.now(),1)?"היום":fmtGap(c.due-Date.now())}</small></div>`).join("")}</div>`:""}
+    <h3>כל הרמות</h3><div class="col">${LV().list.map((x,i)=>{ const lv=i+1, got=lv<=p.lv, nx=lv===p.lv+1; return `<div class="lvrow ${got?"got":""} ${nx?"nx":""}"><span class="lvn">${lv}</span><div><b lang="es">${esc(x.t)}</b> <span class="muted">${esc(x.he)}</span><br><small>${got||nx?(x.gift?esc(x.gift):"ההתחלה שלך"):"הפתעה"}</small></div><small class="muted">${got?"✓":lvNeed(lv)+" ⭐"}</small></div>`; }).join("")}<p class="muted">אחרי רמה 10 ממשיכים: כל ${LV().after} מילים עוד רמה ותיבת מטבעות.</p></div>
+    <h3>אלבום החותמות</h3>${stampsHTML()}`,
+  root=>{ root.querySelectorAll("[data-ln]").forEach(b=>b.onclick=()=>{ const it=itemById(b.dataset.ln); it&&say(it.es); }); root.querySelector("#lvstudy").onclick=()=>{ closeSheet(); enterRoom("teahouse"); setTimeout(()=>openReview(),400); }; });
+}
+
+// ================= islanders: everyone who walks around =================
+const seedOf = s => { let h=2166136261; for(const c of s){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; };
+function seeded(a,s){ let x=seedOf(s)||1; const r=()=>{ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; return x/4294967296; }; a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+for(const l of Object.values(LANGS)) for(const i of (l.islanders||[])){ i.svg=ART.pet(i.look,"happy"); VP["i:"+i.n]={p:i.p,r:i.r,v:i.p>1.1?"airy":"buttery"}; }
+VP.coco={v:"buttery",p:.75,r:.9}; VP.quique={v:"glassy",p:1.2,r:1.1};
+const RING=`<svg class="ring" viewBox="0 0 120 40"><ellipse cx="60" cy="20" rx="54" ry="16" fill="#ff8fab"/><path d="M14 11 l14 -5 l6 9 l-16 6z M60 4 h16 l-2 9 h-14z M106 11 l6 8 l-14 9 l-8 -7z M30 34 l10 -8 l14 2 l-4 8z M76 36 l-4 -8 l14 -2 l8 6z" fill="#fff"/><ellipse cx="60" cy="16" rx="34" ry="7" fill="#e0587e"/></svg>`;
+let actors=[], lifeTok=0, talking=false, lastTalk=0, lastPet=Date.now(), lifeRoom=null;
+const lifePaused = () => document.hidden||editMode||partyOpen()||$("sheet").classList.contains("on")||$("view-dict").classList.contains("on");
+const pause = async (ms,tok) => { await wait(ms); while(tok===lifeTok&&lifePaused()) await wait(400); return tok===lifeTok; };
+const eventToday = () => { const E=L.events; return E?E[Math.floor(dayStart(Date.now())/DAY)%E.length]:null; };
+function castFor(id){
+  if(!L.islanders||id.startsWith("visit-")) return [];
+  if(id==="home") return ["churro","pelusa"].filter(hasMascota).map(m=>({key:m,kind:"mascota",name:m==="churro"?"Churro":"Pelusa",svg:ART.mascota(m)}));
+  if(id.startsWith("home-")) return [];
+  const slot=dayKey(Date.now())+id+Math.floor(Date.now()/(2*HOUR)), host=ROOMS[id]?.npc?.id, ev=eventToday(), fest=ev&&ev.room===id;
+  const ppl=seeded(L.islanders,slot).slice(0,fest?4:id==="map"?3:2).map(i=>({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg}));
+  const res=id==="barrio"?[]:seeded(Object.keys(L.people).filter(n=>n!==host),slot+"r").slice(0,1).map(n=>({key:n,kind:"res",name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()}));
+  return ppl.concat(res);
+}
+function busySpots(){ const R0=getRoom(room); const b=[petPos.slice(),...(R0?.spots||[]).map(s=>[s.x,s.y+5])]; if(R0?.npc) b.push([R0.npc.x,R0.npc.y]); $("spots").querySelectorAll("[data-spot]").forEach(e=>b.push([parseFloat(e.style.left),parseFloat(e.style.top)+5])); return b; }
+function freeSpot(me){ const R0=getRoom(room), bs=busySpots().concat(actors.filter(a=>a!==me).map(a=>[a.x,a.y])); let best=null, bd=-1;
+  for(let i=0;i<14;i++){ const x=10+Math.random()*80, y=clamp(R0.floor[0]+Math.random()*(R0.floor[1]-R0.floor[0]),room==="map"?24:0,94); const d=Math.min(99,...bs.map(([a,b])=>Math.hypot(a-x,(b-y)*1.5))); if(d>bd){ bd=d; best=[x,y]; } if(d>22) break; } return best; }
+function addActor(c,x,y){ const el=document.createElement("button"); el.className="npc amb"+(room==="map"?" sm":"")+(c.kind==="mascota"?" pt":"")+(room==="pond"?" swim":""); el.dataset.who=c.key; el.style.left=x+"%"; el.style.top=y+"%"; el.innerHTML=`<span class="in">${c.svg}${room==="pond"?RING:""}</span><span class="nm" lang="es">${esc(c.name)}</span>`; $("spots").appendChild(el);
+  const a={...c,x,y,el,busy:false}; actors.push(a); el.onclick=e=>{ e.stopPropagation(); if(editMode) return; tapActor(a); }; return a; }
+function go(a,x,y){ const d=Math.hypot(x-a.x,y-a.y), t=Math.max(.5,d/(a.kind==="mascota"?26:17)); a.el.style.transition=`left ${t}s linear,top ${t}s linear`; a.el.classList.add("walk"); a.el.querySelector(".in").style.transform=x>a.x&&a.key==="churro"?"scaleX(-1)":""; a.x=x; a.y=y; a.el.style.left=x+"%"; a.el.style.top=y+"%"; clearTimeout(a.h); a.h=setTimeout(()=>a.el.classList.remove("walk"),t*1000); return t*1000; }
+function pop(a,em){ const s=document.createElement("span"); s.className="emo"; s.textContent=em; a.el.appendChild(s); setTimeout(()=>s.remove(),1900); }
+function act(el,cls,ms){ const t=el.querySelector(".in")||el.querySelector(".flip")||el; t.classList.remove("a-wave","a-jump","a-dance","a-tango"); void t.offsetWidth; t.classList.add("a-"+cls); setTimeout(()=>t.classList.remove("a-"+cls),ms||1300); }
+function spawnLife(){
+  const keep=lifeRoom===room&&actors.length?Object.fromEntries(actors.map(a=>[a.key,[a.x,a.y]])):{}; const again=lifeRoom===room; lifeTok++; talking=false; actors=[]; lifeRoom=room; if(!pet()) return;
+  for(const c of castFor(room)){ const p=keep[c.key]||freeSpot(); addActor(c,p[0],p[1]); }
+  const tok=lifeTok; if(!again&&actors.length&&actors[0].kind!=="mascota") (async()=>{ if(!await pause(2400,tok)) return; const a=rnd(actors.filter(x=>!x.busy)); if(!a) return; a.busy=true; const seen=(G.isl||{})[a.key]; const x=clamp(petPos[0]+(petPos[0]>50?-22:22),10,90);
+    if(await pause(go(a,x,clamp(petPos[1],...getRoom(room).floor)),tok)){ const n=pet().name; npcSay(a.el,rnd(seen?L.world.back:L.world.hi)(n),4500); act(a.el,"wave"); if(await pause(3500,tok)) a.busy=false; } })();
+}
+const recallWord = () => { const f=focusItems().filter(x=>x.es.length<=26&&x.he.length<=30); return f.length?rnd(f):null; };
+function gossipFor(){ const th=[...new Set(focusItems().map(x=>x.t))]; const w=L.gossip.map(g=>[g,g.t.includes(room)?3:g.t.some(t=>th.includes(t))?3:g.t.includes("*")?1:0]).filter(x=>x[1]); let r=Math.random()*w.reduce((a,x)=>a+x[1],0); for(const [g,n] of w){ r-=n; if(r<=0) return g.l; } return w[0][0].l; }
+async function chatter(){
+  const free=shuffle(actors.filter(a=>!a.busy&&a.kind!=="mascota")); if(free.length<2) return; const [a,b]=free, tok=lifeTok; talking=true; a.busy=b.busy=true; lastTalk=Date.now();
+  const ok=await pause(go(b,clamp(a.x+(a.x>50?-17:17),8,92),clamp(a.y+2,...getRoom(room).floor)),tok);
+  if(ok){ const w=Math.random()<.5?recallWord():null, W=L.world; const lines=w?[[0,...W.recall(w.he)],[1,...W.recallOk(w.es)],[0,...rnd(W.recallYes)]]:gossipFor(); if(w){ focusHit(w.id); lines[1][2]=w.he; }
+    for(const [k,es,he] of lines){ const t=2300+es.length*45; npcSay(k?b.el:a.el,[es,he],t+500); act(k?b.el:a.el,"wave",700); if(!await pause(t,tok)) return; } a.busy=b.busy=false; }
+  if(tok===lifeTok){ talking=false; lastTalk=Date.now(); } }
+async function comeAndGo(){ const tok=lifeTok, isl=actors.filter(a=>a.kind==="isl"&&!a.busy), door=getRoom(room).spots.find(s=>s.id==="door"); if(!door) return; const dx=door.x, dy=clamp(door.y+4,...getRoom(room).floor);
+  if(actors.length>3&&isl.length){ const a=rnd(isl); a.busy=true; npcSay(a.el,rnd(L.world.leave),2600); act(a.el,"wave"); if(!await pause(1800,tok)) return; if(!await pause(go(a,dx,dy),tok)) return; a.el.remove(); actors=actors.filter(x=>x!==a); }
+  else { const out=L.islanders.filter(i=>!actors.some(a=>a.key==="i:"+i.n)); if(!out.length) return; const i=rnd(out), a=addActor({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg},dx,dy); a.busy=true; npcSay(a.el,rnd(L.world.join),2600); if(!await pause(900,tok)) return; const p=freeSpot(a); if(await pause(go(a,p[0],p[1]),tok)) a.busy=false; } }
+function lifeTick(){
+  if(lifePaused()||!pet()) return; if(objCall()) return; const free=actors.filter(a=>!a.busy), r=Math.random();
+  if(Date.now()-lastPet>45e3&&!$("pet").querySelector(".bubble")){ lastPet=Date.now(); const w=recallWord(); if(w){ petBubble(L.world.petRecall(w.es)[0],w.he,8000); focusHit(w.id); act($("pet"),"jump"); return; } }
+  if(!free.length) return; const a=rnd(free);
+  if(a.kind==="mascota"){ if(r<.4){ const p=freeSpot(a); go(a,p[0],p[1]); } else if(r<.46) npcSay(a.el,rnd(L.world.mascota[a.key]),3000); else if(r<.55) pop(a,a.key==="churro"?"🐾":"💤"); return; }
+  if(!talking&&Date.now()-lastTalk>5000&&r<.4) chatter(); else if(r<.75){ const p=freeSpot(a); go(a,p[0],p[1]); } else if(r<.95) pop(a,rnd(L.world.think)); else if(room!=="map"&&!talking) comeAndGo();
+}
+setInterval(lifeTick,1500);
+function tapActor(a){ sfx("pop"); lastPet=Date.now(); if(a.kind==="mascota"){ act(a.el,"jump"); pop(a,"❤️"); const l=rnd(L.world.mascota[a.key]); npcSay(a.el,l,3500); say(l[0],{who:"pet"}); G.fun=G.fun||{}; if(Date.now()-(G.fun.mascota||0)>20*MIN){ G.fun.mascota=Date.now(); bump("f",6); } return; }
+  if(a.guest) return doEmote("baile"); const R0=getRoom(room); walkTo(clamp(a.x+(a.x>50?-13:13),8,92),clamp(a.y+1,...R0.floor)); openIslander(a); }
+
+// ---- multiple choice helper: today's words first ----
+function pickQ(prev){ const f=focusItems(), base=L.vocab.filter(v=>v.l<=level()+1); const pool=f.length>=4?f:f.concat(shuffle(base).slice(0,12)); let t=rnd(pool); for(let i=0;i<8&&prev?.includes(t.id);i++) t=rnd(pool);
+  const ok=x=>x.id!==t.id&&x.he!==t.he&&similarity(bareEs(x.es),bareEs(t.es))<.5; const near=shuffle(f.concat(base).filter(x=>ok(x)&&x.t===t.t)), any=shuffle(base.filter(ok)), o=[]; for(const x of near.concat(any)){ if(o.length>=2) break; if(!o.some(y=>y.he===x.he||bareEs(y.es)===bareEs(x.es))) o.push(x); } return {t, opts:shuffle([t,...o])}; }
+function relOf(k){ G.isl=G.isl||{}; return G.isl[k]||(G.isl[k]={n:0,d:""}); }
+function openIslander(a){
+  const k=dayKey(Date.now()), rel=relOf(a.key), first=rel.d!==k, W=L.world, name=pet().name; let gift=null, turnN=0, prev=[];
+  if(first){ rel.d=k; rel.n++; if(rel.n%3===0){ gift=rnd(TREATS); G.fridge[gift]=(G.fridge[gift]||0)+1; } if(a.kind==="res") addPts(a.key,1); saveG(); }
+  const draw=root=>{ const help=turnN%2===0, st=help?null:rnd(L.smalltalk), q=help?pickQ(prev):null; if(q) prev.push(q.t.id);
+    const line=help?rnd(W.helpAsk)(q.t.he):st.q, opts=help?q.opts.map(o=>({t:o.es,ok:o.id===q.t.id})):shuffle(st.o.map((t,i)=>({t,ok:i===0}))); let miss=0;
+    root.innerHTML=`${gift?`<div class="task">🎁 ${esc(a.name)}: <bdi lang="es">${esc(W.gift[0])}</bdi> קיבלת ${esc(L.he(gift))}, זה במקרר.</div>`:""}${sayBlock(a.svg,line[0],line[1],false)}
+      <h3>${help?"איך אומרים את זה?":"מה מתאים לענות?"}</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-io="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o.t)}</span></button>`).join("")}</div><div id="ires"></div>`;
+    gift=null; wireSay(root,line[0]); if(S.settings.autoplay) say(line[0],{who:a.key});
+    root.querySelectorAll("[data-io]").forEach(b=>b.onclick=()=>{ const o=opts[+b.dataset.io]; if(!o.ok){ miss++; b.classList.add("wrongx"); toast(W.helpNo[1]); return; }
+      root.querySelectorAll("[data-io]").forEach(x=>x.disabled=true); b.classList.add("right"); if(help) meet(q.t.id); const d=gday(); d.isl=(d.isl||0)+1; if(d.isl<=12) earn(miss?1:2,b); saveG(); const r=help?rnd(W.helpOk):st.r; turnN++;
+      root.querySelector("#ires").innerHTML=`<div class="msg them open" style="margin-top:10px"><div class="who" lang="es">${esc(a.name)}</div><div lang="es" dir="ltr">${esc(r[0])}</div><div class="tr">${esc(r[1])}</div></div><div class="row" style="margin-top:10px"><button class="pri" id="imore">עוד קצת לדבר</button><button id="ibye">להמשיך להסתובב</button></div>`;
+      say(help?o.t+". "+r[0]:r[0],{who:a.key}); root.querySelector("#imore").onclick=()=>draw(root); root.querySelector("#ibye").onclick=closeSheet; root.querySelector("#ires").scrollIntoView({block:"nearest"}); }); };
+  openSheet(a.name, "", draw, ()=>{ if(turnN&&a.el.isConnected){ pop(a,"❤️"); act(a.el,"jump"); } });
+}
+
+// ================= quick emotes =================
+function doEmote(id){ const e=L.emotes.find(x=>x.id===id); if(!e||(e.lv&&playerLv()<e.lv)) return; $("emenu").hidden=true; lastPet=Date.now();
+  petBubble(e.es,e.he,4000); say(e.es,{who:"pet"}); const ms=e.party?6000:1300; act($("pet"),e.a,ms); if(e.party) SND.party=Date.now()+(id==="tango"?9000:7000); if(e.fire) fireworks();
+  G.fun=G.fun||{}; if(Date.now()-(G.fun.emo||0)>15*MIN){ G.fun.emo=Date.now(); bump("f",5); act($("pet"),e.a,ms); }
+  const tok=lifeTok, near=shuffle(actors.filter(a=>a.kind!=="mascota")); near.forEach((a,i)=>setTimeout(()=>{ if(tok!==lifeTok) return; act(a.el,e.a,ms); if(i<2) npcSay(a.el,e.re[i%e.re.length],3600); else pop(a,e.e); },700+i*650));
+  actors.filter(a=>a.kind==="mascota").forEach(a=>{ act(a.el,"jump"); pop(a,"❤️"); }); const h=$("spots").querySelector("[data-npc]"); if(h) setTimeout(()=>h.isConnected&&act(h,e.a,ms),900); }
+function renderEmotes(){ const m=$("emenu"); m.innerHTML=L.emotes.map(e=>{ const lock=e.lv&&playerLv()<e.lv; return `<button data-em="${e.id}" ${lock?"disabled":""} aria-label="${esc(e.he)}"><span>${lock?"🔒":e.e}</span><small lang="es">${lock?"רמה "+e.lv:esc(e.es.replace(/[¡!¿?]/g,"").split(" ").slice(-2).join(" "))}</small></button>`; }).join("")+`<button id="esnd" aria-label="צלילים"><span>${soundOn()?"🔊":"🔇"}</span><small>${soundOn()?"צלילים":"שקט"}</small></button>`;
+  m.querySelectorAll("[data-em]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); doEmote(b.dataset.em); }); m.querySelector("#esnd").onclick=ev=>{ ev.stopPropagation(); toggleSound(); renderEmotes(); }; }
+$("emo").onclick=e=>{ e.stopPropagation(); const m=$("emenu"); if(m.hidden) renderEmotes(); m.hidden=!m.hidden; };
+function touchPet(){ lastPet=Date.now(); sfx("pop"); act($("pet"),"jump"); const l=rnd(L.world.petTouch); petBubble(l[0],l[1],3500); say(l[0],{who:"pet"}); const h=document.createElement("span"); h.className="emo"; h.textContent="❤️"; $("pet").appendChild(h); setTimeout(()=>h.remove(),1900); G.fun=G.fun||{}; if(Date.now()-(G.fun.touch||0)>15*MIN){ G.fun.touch=Date.now(); bump("f",4); act($("pet"),"jump"); } }
+async function homeParty(){ const tok=lifeTok; if(actors.some(a=>a.guest)) return; SND.party=Date.now()+16e3; const d=document.createElement("div"); d.className="disco"; $("stage").appendChild(d); setTimeout(()=>d.remove(),16e3); petBubble(L.world.party[0],L.world.party[1],4000); say(L.world.party[0],{who:"pet"});
+  const g=shuffle(Object.keys(L.people)).slice(0,4).map((n,i)=>{ const a=addActor({key:n,kind:"res",guest:true,name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()},50,90); a.busy=true; go(a,[18,40,62,84][i],[74,70,70,76][i]); return a; });
+  if(!await pause(2200,tok)) return; act($("pet"),"dance",12e3); g.forEach((a,i)=>{ act(a.el,"dance",12e3); if(i<2) setTimeout(()=>tok===lifeTok&&npcSay(a.el,rnd(L.emotes.find(x=>x.id==="baile").re),3500),i*2500); });
+  G.fun=G.fun||{}; if(Date.now()-(G.fun.party||0)>HOUR){ G.fun.party=Date.now(); bump("f",20); } if(!await pause(12500,tok)) return; g.forEach(a=>{ npcSay(a.el,rnd(L.world.leave),2000); const t=go(a,50,92); setTimeout(()=>a.el.remove(),t); }); actors=actors.filter(a=>!a.guest); }
+
+// ================= daily event and stamps =================
+function stampsHTML(){ return `<div class="stamps">${L.events.map(e=>`<div class="${G.stamps?.[e.id]?"on":""}"><span>${G.stamps?.[e.id]?e.s:"?"}</span><small lang="es">${esc(e.es)}</small></div>`).join("")}</div>`; }
+const buntingSVG = c => `<svg class="bunting" viewBox="0 0 360 60" preserveAspectRatio="none"><path d="M0 6 Q90 44 180 20 T360 8" stroke="#8a7486" stroke-width="2" fill="none"/>${Array.from({length:13},(_,i)=>{ const x=8+i*28, t=x/360, y=t<.5?6+38*Math.sin(t*2*Math.PI*.55):14+12*Math.cos(t*6); return `<path d="M${x-9} ${y} h18 l-9 20z" fill="${c[i%c.length]}"/>`; }).join("")}</svg>`;
+function dressEvent(){ $("fest")?.remove(); const e=eventToday(); if(!e||e.room!==room) return; const f=document.createElement("div"); f.id="fest"; f.innerHTML=(e.night?`<div class="dusk"></div>`:"")+buntingSVG(e.c)+(calm()?"":Array.from({length:9},(_,i)=>`<span style="left:${6+i*11}%;animation-delay:-${i*1.7}s;animation-duration:${9+i%4*2}s">${e.fx[i%e.fx.length]}</span>`).join("")); $("stage").insertBefore(f,$("spots")); }
+function openEvent(){
+  const e=eventToday(), d=gday(); let n=0, good=0, prev=[]; const N=4, cast=castFor(e.room), who=()=>cast[n%cast.length];
+  const intro=root=>{ root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span>${e.s}</span><h2 class="es" lang="es">${esc(e.es)}</h2><p>${esc(e.he)}</p></div>${sayBlock(cast[0].svg,e.line[0],e.line[1],false)}<p>${N} שאלות קצרות עם המילים של היום, ומקבלים את החותמת ${e.s} לאלבום.</p><button class="pri big" id="ego">${d.ev?"לשחק שוב":"יאללה, משתתפת!"}</button><h3>אלבום החותמות</h3>${stampsHTML()}`; wireSay(root,e.line[0]); if(S.settings.autoplay) say(e.line[0],{who:cast[0].key}); root.querySelector("#ego").onclick=()=>ask(root); };
+  const ask=root=>{ if(n>=N) return end(root); const q=pickQ(prev), a=who(), audio=n%2===1&&canSpeak(); prev.push(q.t.id); let miss=0;
+    root.innerHTML=`<div class="progress"><i style="width:${100*n/N}%"></i></div><div class="say"><div class="who">${a.svg}</div><div class="txt">${audio?`<b>מה שמעת?</b><div class="row" style="margin-top:6px"><button class="pri icon" id="ehear">${SPK} להשמיע שוב</button></div>`:`<div class="muted">איך אומרים בספרדית</div><div style="font-size:24px;font-weight:700">${esc(q.t.he)}</div>`}</div></div><div class="col" style="margin-top:12px">${q.opts.map(o=>`<button class="choice wide" data-eo="${esc(o.id)}">${audio?`<span style="font-size:18px">${esc(o.he)}</span>`:`<span class="es" lang="es" dir="ltr" style="font-size:19px">${esc(o.es)}</span>`}</button>`).join("")}</div>`;
+    if(audio){ say(q.t.es,{who:a.key}); root.querySelector("#ehear").onclick=()=>say(q.t.es,{who:a.key}); }
+    root.querySelectorAll("[data-eo]").forEach(b=>b.onclick=()=>{ if(b.dataset.eo!==q.t.id){ miss++; b.classList.add("wrongx"); const w=q.opts.find(x=>x.id===b.dataset.eo); toast(`${ltr(w.es)} = ${w.he}`); return; }
+      root.querySelectorAll("[data-eo]").forEach(x=>x.disabled=true); b.classList.add("right"); meet(q.t.id); if(!miss) good++; sfx("star"); if(!audio) say(q.t.es,{who:a.key}); toast(`${ltr(q.t.es)} = ${q.t.he}`); n++; setTimeout(()=>{ if(root.contains(b)) ask(root); },1100); }); };
+  const end=root=>{ const first=!d.ev; d.ev=1; G.stamps=G.stamps||{}; G.stamps[e.id]=(G.stamps[e.id]||0)+(first?1:0); const all=!G.album&&L.events.every(x=>G.stamps[x.id]); if(all) G.album=1; saveG(); confetti(60); sfx("level"); bump("f",12);
+    root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span class="stampin">${e.s}</span><h2 class="es" lang="es">¡Bravo!</h2><p>${good} מתוך ${N} בניסיון ראשון. ${first?"החותמת באלבום!":""}</p></div>${all?`<div class="task">🏆 האלבום מלא! קיבלת 100 מטבעות.</div>`:""}${stampsHTML()}<button class="pri big" id="eok">לחזור לחגיגה</button>`; root.querySelector("#eok").onclick=()=>{ closeSheet(); doEmote("baile"); }; earn((first?8:2)+(all?100:0),root.querySelector(".stampin")); say("¡Bravo!"); };
+  openSheet(e.he, "", intro);
+}
+
+// ================= welcome: what is new today, and one small first step =================
+function startSmall(){ closeSheet(); enterRoom("teahouse"); openReview(); sess={queue:buildQueue().slice(0,5),cur:null,done:0,small:true,gained:0,streak:0}; nextCard(); }
+function openWelcome(then){
+  const k=dayKey(Date.now()); G.welcome=k; saveG(); const h=new Date().getHours(), hi=h<5||h>=20?["¡Buenas noches!","ערב טוב!"]:h<13?["¡Buen día!","בוקר טוב!"]:["¡Buenas tardes!","צהריים טובים!"];
+  const e=eventToday(), c=counts(), study=c.due+c.learning+c.newToday>0, p=lvProgress(), ga=gardenAlerts(), un=phoneUnread(), f=focusToday(); let next=null;
+  const news=[]; if(un) news.push(["phone","📱",`${un} הודעות חדשות מהחברים`]); if(ga) news.push(["garden","",ga[0]]); for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until) news.push(["obra","🔨",`רמון סיים לבנות את ${o.he}`]); }
+  if(f.theme) news.push(["focus","📌",`המילים של היום: ${f.theme}`]);
+  const go=fn=>{ next=fn; closeSheet(); };
+  openSheet("היום באי", `${sayBlock(petMini(),`${hi[0]} ¿Qué hacemos hoy?`,`${hi[1]} מה עושים היום?`,false)}
+    <button class="evt" id="wev" style="--c:${e.c[0]}"><span>${e.s}</span><b class="es" lang="es">${esc(e.es)}</b><small>${esc(e.he)}. לחיצה לוקחת אותך לשם</small></button>
+    <button class="pri big" id="wgo">${study?"להתחיל בקטן: 5 כרטיסים":"לקפוץ לחגיגה"}</button><p class="muted" style="text-align:center;margin:4px 0 12px">${study?(gday().small?"":"בערך שתי דקות, ו-5 מטבעות מתנה"):"סיימת את החזרות של היום"}</p>
+    ${lvBarHTML(p)}<p class="muted" style="margin:4px 0 10px">${p.left?`עוד ${p.left} מילים לרמה ${p.lv+1}: ${esc(lvInfo(p.lv+1).gift)}`:"🎁 מחכה לך עלייה ברמה!"}</p>
+    <div class="col">${news.map(([a,i,t])=>`<button class="choice wide" data-wn="${a}">${i} ${esc(t)}</button>`).join("")}</div>`,
+  root=>{ wireSay(root,hi[0]); root.querySelector("#wev").onclick=()=>go(()=>enterRoom(e.room)); root.querySelector("#wgo").onclick=()=>go(study?startSmall:()=>enterRoom(e.room));
+    root.querySelectorAll("[data-wn]").forEach(b=>b.onclick=()=>go({phone:()=>openPhone(),garden:()=>enterRoom("home-jardin"),obra:()=>openObras(),focus:()=>openFocus()}[b.dataset.wn])); },
+  ()=>{ if(next) next(); then&&then(!!next); });
+}
+const needWelcome = () => !!pet()&&!!L.events&&G.welcome!==dayKey(Date.now());
+
+// ================= plaza: Memotest =================
+function openMemo(){ let cards=[], open=[], done=0, moves=0, lock=false;
+  const deal=()=>{ const f=shuffle(focusItems().filter(x=>x.es.length<=20&&x.he.length<=22)), extra=shuffle(L.vocab.filter(v=>v.l<=level()&&v.es.length<=16&&S.cards[v.id+"|r"])), more=shuffle(L.vocab.filter(v=>v.l===1)), w=[]; for(const x of f.concat(extra,more)){ if(w.length>=6) break; if(!w.some(y=>y.id===x.id||y.he===x.he||y.es===x.es)) w.push(x); }
+    cards=shuffle(w.flatMap(x=>[{id:x.id,k:"es",t:x.es},{id:x.id,k:"he",t:x.he}])); open=[]; done=0; moves=0; lock=false; };
+  const draw=root=>{ root.innerHTML=`${sayBlock(ART.NPCS.coco.draw(),...(done>=6?L.memo.end:L.memo.hi),false)}<div class="memo">${cards.map((c,i)=>{ const up=open.includes(i)||c.ok; return `<button data-mc="${i}" class="${up?"up":""} ${c.ok?"ok":""}" ${c.ok?"disabled":""} aria-label="${up?esc(c.t):"קלף הפוך"}">${up?`<span ${c.k==="es"?'lang="es" class="es"':""}>${esc(c.t)}</span>`:"🍥"}</button>`; }).join("")}</div><p class="muted">זוג = מילה בספרדית והתרגום שלה · ${moves} ניסיונות</p>${done>=6?`<button class="pri big" id="magain">עוד סיבוב</button>`:""}`;
+    wireSay(root,L.memo.hi[0]); root.querySelector("#magain")?.addEventListener("click",()=>{ deal(); draw(root); });
+    root.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.mc; if(lock||open.includes(i)) return; sfx("pop"); open.push(i); const c=cards[i]; if(c.k==="es") say(c.t,{who:"coco"}); if(open.length<2) return draw(root); moves++; const [a,z]=open.map(j=>cards[j]);
+      if(a.id===z.id){ a.ok=z.ok=true; open=[]; done++; meet(a.id); draw(root); sfx("star"); if(done>=6){ const d=gday(); d.memo=(d.memo||0)+1; saveG(); bump("f",12); confetti(50); earn(d.memo<=3?6:1,root.querySelector("#magain")); setTimeout(()=>say(L.memo.end[0],{who:"coco"}),900); } }
+      else { lock=true; draw(root); setTimeout(()=>{ open=[]; lock=false; if(root.querySelector(".memo")) draw(root); },1300); } }); };
+  deal(); openSheet("Memotest: משחק הזיכרון","",root=>{ draw(root); if(S.settings.autoplay) say(L.memo.hi[0],{who:"coco"}); }); }
+
+// ================= beach: treasure hunt by directions =================
+function openTesoro(){ const T=L.tesoro, C=5; let r=0, pos=[2,2], goal, text, he, got=[], holes=[], miss=0;
+  const make=()=>{ holes=[]; miss=0; do{ goal=[Math.floor(Math.random()*C),Math.floor(Math.random()*C)]; }while(goal[0]===pos[0]&&goal[1]===pos[1]||(r<2&&goal[0]!==pos[0]&&goal[1]!==pos[1])); const p=[], q=[], dx=goal[0]-pos[0], dy=goal[1]-pos[1]; if(dx){ const d=dx>0?"r":"l"; p.push(T.step[d](T.n[Math.abs(dx)])); q.push(Math.abs(dx)+" "+T.he[d]); } if(dy){ const d=dy>0?"d":"u"; p.push(T.step[d](T.n[Math.abs(dy)])); q.push(Math.abs(dy)+" "+T.he[d]); } if(Math.random()<.5){ p.reverse(); q.reverse(); } text=p.join(" y ").replace(/^./,c=>c.toUpperCase())+"."; he=q.join(" ו-"); };
+  const draw=root=>{ if(r>=5){ const d=gday(); d.tes=(d.tes||0)+1; saveG(); bump("f",12); confetti(50); sfx("level"); root.innerHTML=`${sayBlock(ART.NPCS.quique.draw(),"¡Encontraste todos los tesoros!","מצאת את כל האוצרות!",false)}<p style="font-size:40px;text-align:center;margin:10px">${got.join(" ")}</p><button class="pri big" id="tagain">עוד ציד אוצרות</button>`; wireSay(root,""); say("¡Encontraste todos los tesoros!",{who:"quique"}); earn(d.tes<=3?8:1,root.querySelector("#tagain")); root.querySelector("#tagain").onclick=()=>{ r=0; got=[]; make(); draw(root); say(text,{who:"quique"}); }; return; }
+    root.innerHTML=`<div class="progress"><i style="width:${r*20}%"></i></div>${sayBlock(ART.NPCS.quique.draw(),text,he,S.settings.listenFirst&&canSpeak())}<p class="muted">סופרים צעדים מ${esc(pet().name)}, ולוחצים על המקום לחפור. ${got.join(" ")}</p><div class="arena" dir="ltr">${Array.from({length:C*C},(_,i)=>{ const x=i%C, y=Math.floor(i/C), me=x===pos[0]&&y===pos[1]; return `<button data-tx="${x}" data-ty="${y}" ${me?"disabled":""} aria-label="שורה ${y+1} עמודה ${x+1}">${me?petMini():holes.includes(i)?`<span class="hole"></span>`:""}</button>`; }).join("")}</div>`;
+    wireSay(root,text); root.querySelectorAll("[data-tx]").forEach(b=>b.onclick=()=>{ const x=+b.dataset.tx,y=+b.dataset.ty; if(x===goal[0]&&y===goal[1]){ const l=T.loot[r]; got.push(l); sfx("star"); b.innerHTML=`<span class="loot">${l}</span>`; say(rnd(T.ok),{who:"quique"}); pos=goal; r++; root.querySelectorAll("[data-tx]").forEach(z=>z.disabled=true); setTimeout(()=>{ if(!root.contains(b)) return; if(r<5) make(); draw(root); if(r<5) say(text,{who:"quique"}); },1300); }
+      else { miss++; holes.push(y*C+x); draw(root); toast(T.no[1]); say(miss>1?text:T.no[0]+" "+text,{who:"quique",rate:miss>1?.8:undefined}); if(miss>1) root.querySelector(".say [data-tr]")?.click(); } }); };
+  make(); openSheet("ציד אוצרות","",root=>{ draw(root); say(T.hi[0]+" "+text,{who:"quique"}); }); }
+
 // ================= nav & boot =================
 $("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const n=b.dataset.n; if(n==="dict") openDict(); else enterRoom(n); });
-$("gear").onclick=openSettings; $("phone").onclick=()=>openPhone(); $("focus").onclick=()=>openFocus();
+$("lvbar").onclick=openLevels; $("gear").onclick=openSettings; $("phone").onclick=()=>openPhone(); $("focus").onclick=()=>openFocus();
 function saveHot(){ }
 window.claude?.hot?.snapshot?.(()=>({room, chat:{scene:chat.scene,msgs:chat.msgs,autoSpeak:chat.autoSpeak}}));
-setInterval(()=>{ decay(); renderHud(); drawPet(); }, 60e3);
+setInterval(()=>{ decay(); renderHud(); drawPet(); const c=itemPic("reloj"); document.querySelectorAll("#spots .clk").forEach(x=>x.innerHTML=c.replace(/^<span class="clk">|<\/span>$/g,"")); }, 60e3);
 function start(d){
   if(d&&d.chat) chat={...chat,...d.chat,busy:false};
   decay(); const nm=phoneDaily(); questsTick(); renderHud();
-  if(nm) setTimeout(()=>toast("📱 "+nm+" הודעות חדשות בטלפון"),1500);
+  const hello=needWelcome();
+  if(!hello){ if(nm) setTimeout(()=>toast("📱 "+nm+" הודעות חדשות בטלפון"),1500);
   const ga=gardenAlerts(); if(ga) setTimeout(()=>toast(ga[0]),4200);
-  for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until){ setTimeout(()=>toast("🔨 רמון סיים לבנות את "+o.he+"! לכי לראות"),6500); break; } }
-  if(!pet()){ enterRoom("map",true); openCreator(true); } else { enterRoom(d&&d.room||"home", true); }
+  for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until){ setTimeout(()=>toast("🔨 רמון סיים לבנות את "+o.he+"! לכי לראות"),6500); break; } } }
+  if(!pet()){ enterRoom("map",true); openCreator(true); } else { enterRoom(d&&d.room||"home", true); greetDay(); }
   G.last=Date.now(); saveG(); initCaps(); initCloud();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
-window.__mm={toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
+function greetDay(){ if(needWelcome()) setTimeout(()=>{ if(!$("sheet").classList.contains("on")&&needWelcome()) openWelcome(went=>{ if(!went) levelCheck(); }); },500); else setTimeout(levelCheck,1200); }
+function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(needWelcome()&&!$("sheet").classList.contains("on")) greetDay(); else if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
+window.__mm={levelCheck,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,tapFurn,openVinyl,openGuitar,openPiano,openBombo,openClock,openCalendar,openGlobe,openPicture,openPeces,openMirror,recStart,SND,FURN,WEAR,PRICES,objCall:()=>{nextCall=0;return objCall();},garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
 }
