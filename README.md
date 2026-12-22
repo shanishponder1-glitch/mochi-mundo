@@ -9,3 +9,7 @@
 
 Pack format: `{"kind":"mochi-pack","id":"viajes-1","version":1,"lang":"es","level":6,"words":[["el pasaje","כרטיס נסיעה","נסיעות"]]}`; index entry: `{"id":"viajes-1","version":1}`.
 Append only: a word's Spanish text is its identity in the spaced-repetition data.
+
+## Music
+
+The songs are in `www/musica.js`: traditional songs, as notes, words and chords. `node tools/render-music.mjs` turns them into `www/audio/*.mp3` (needs `fluidsynth`, `ffmpeg` and the FluidR3 sound font by Frank Wen, MIT licence; on Ubuntu: `apt install fluidsynth ffmpeg fluid-soundfont-gm`). Add only songs whose tune and words are in the public domain.
