@@ -60,12 +60,28 @@ function pet(p, mood, extra){
       <ellipse cx="44" cy="44" rx="12" ry="6" fill="#fff" opacity=".55"/><g fill="#fff" opacity=".7"><circle cx="80" cy="40" r="1.4"/><circle cx="86" cy="48" r="1.2"/><circle cx="30" cy="70" r="1.2"/></g>`;
     fy = 76; headTop = 26;
   }
-  const w = p.wear||{};
+  const w = p.wear||{}, X = GEAR(), g = garment(base,fy), bk = X.back?.[w.back], bd = X.body?.[w.body];
   return `<svg viewBox="0 0 120 130" class="petsvg" xmlns="http://www.w3.org/2000/svg">
    <ellipse cx="60" cy="124" rx="40" ry="5" fill="rgba(0,0,0,.12)"/>
-   <g class="body">${body}${face(fx,fy,p,mood)}
-   ${w.neck?wearNeck(w.neck,fy):""}${w.face?wearFace(w.face,fx,fy):""}${w.hat?wearHat(w.hat,headTop):""}</g>
+   <g class="body">${bk?.b||""}${body}${bd?bd(g,ART.TINT[w.tint]||ART.TINT.rojo):""}${bk?.f?bk.f(g):""}${face(fx,fy,p,mood)}
+   ${w.neck?wearNeck(w.neck,fy):""}${w.face?wearFace(w.face,fx,fy):""}${w.hat?wearHat(w.hat,headTop):""}${X.hand?.[w.hand]||""}</g>
    ${extra||""}</svg>`;
+}
+// market.js adds more things to wear in ART.GEARX
+const GEAR = () => (typeof ART==="undefined"||!ART.GEARX) ? {} : ART.GEARX;
+// the lower half of each body, where shirts and dresses go
+function garment(base, fy){
+  const G = {
+    nigiri:{y:95,l:18.6,r:101.4,b:116,p:"M18.6 95 Q60 104 101.4 95 A34 34 0 0 1 70 116 H50 A34 34 0 0 1 18.6 95z"},
+    onigiri:{y:88,l:15,r:105,b:118,p:"M15 88 Q60 98 105 88 L106 90 Q112 116 88 118 H32 Q8 116 14 90z"},
+    maki:{y:93,l:14,r:106,b:118,p:"M14 93 Q60 102 106 93 V98 A20 20 0 0 1 86 118 H34 A20 20 0 0 1 14 98z"},
+    mochi:{y:93,l:10.7,r:109.3,b:120,p:"M10.7 93 Q60 102 109.3 93 C107 113 88 120 60 120 C32 120 13 113 10.7 93z"}
+  }[base]||{y:fy+17,l:14,r:106,b:118,p:""};
+  // half width of the body at a given height below the neckline
+  const half = d => { const y=G.y+d, t=base==="nigiri"?10+Math.sqrt(Math.max(0,34*34-(y-82)**2)):base==="mochi"?49.5-Math.max(0,y-98)**1.55*.36:base==="maki"?(y<98?46:26+Math.sqrt(Math.max(0,400-(y-98)**2))):47-Math.max(0,y-104)**1.6*.25; return Math.max(8,t); };
+  G.band = (d,h,c) => { const a=half(d+2)-.6, z=half(d+h)-.6; return `<path d="M${60-a} ${G.y+d} Q60 ${G.y+d+7} ${60+a} ${G.y+d} L${60+z} ${G.y+d+h} Q60 ${G.y+d+h+7} ${60-z} ${G.y+d+h}z" fill="${c}"/>`; };
+  G.sides = c => `<path d="M${G.l} ${G.y} q8 3 13 3.6 V${G.b-6} Q${G.l+4} ${G.b-10} ${G.l} ${G.y}z M${G.r} ${G.y} q-8 3 -13 3.6 V${G.b-6} Q${G.r-4} ${G.b-10} ${G.r} ${G.y}z" fill="${c}"/>`;
+  return G;
 }
 function wearHat(id, y){
   switch(id){
@@ -78,7 +94,7 @@ function wearHat(id, y){
     case "orejas": return `<path d="M30 ${y+14} l-4 -26 l18 14z M90 ${y+14} l4 -26 l-18 14z" fill="#fff" stroke="#f0a0b5" stroke-width="2"/><path d="M31 ${y+8} l-2 -12 l8 7z M89 ${y+8} l2 -12 l-8 7z" fill="#ffc4d6"/>`;
     case "boina": return `<path d="M24 ${y+12} Q16 ${y-10} 58 ${y-12} Q104 ${y-12} 98 ${y+8} Q80 ${y+16} 34 ${y+16}z" fill="#c83248"/><path d="M34 ${y+16} Q62 ${y+8} 92 ${y+10}" stroke="#8f1f33" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M60 ${y-12} q2 -7 7 -8" stroke="#8f1f33" stroke-width="4" fill="none" stroke-linecap="round"/>`;
     case "galera": return `<ellipse cx="60" cy="${y+10}" rx="42" ry="7" fill="#2b2b3a"/><path d="M36 ${y+9} L33 ${y-20} H87 L84 ${y+9}z" fill="#3a3a4e"/><ellipse cx="60" cy="${y-20}" rx="27" ry="5" fill="#4a4a60"/><path d="M35 ${y+1} Q60 ${y+8} 85 ${y+1} V${y+8} Q60 ${y+14} 35.6 ${y+8}z" fill="#e2475c"/>`;
-  } return "";
+  } return GEAR().hat?.[id]?.(y)||"";
 }
 function wearNeck(id, fy){
   const y = fy+20;
@@ -86,12 +102,12 @@ function wearNeck(id, fy){
   if(id==="bufanda") return `<path d="M22 ${y} Q60 ${y+12} 98 ${y} l0 8 Q60 ${y+20} 22 ${y+8}z" fill="#e2475c"/><rect x="74" y="${y+6}" width="10" height="20" rx="3" fill="#c83248"/>`;
   if(id==="mono") return `<path d="M60 ${y+4} l-14 -8 v16z M60 ${y+4} l14 -8 v16z" fill="#7ec4ff"/><circle cx="60" cy="${y+4}" r="4" fill="#5aa8ee"/>`;
   if(id==="collar") return `<path d="M30 ${y} Q60 ${y+10} 90 ${y}" stroke="#9b7fe0" stroke-width="4" fill="none"/><circle cx="60" cy="${y+8}" r="5" fill="#ffd65a" stroke="#e0a800"/>`;
-  return "";
+  return GEAR().neck?.[id]?.(y)||"";
 }
 function wearFace(id, fx, fy){
   if(id==="anteojos") return `<g fill="none" stroke="#3a2a2a" stroke-width="2"><circle cx="${fx-13}" cy="${fy}" r="9"/><circle cx="${fx+13}" cy="${fy}" r="9"/><path d="M${fx-4} ${fy} h8"/></g>`;
   if(id==="lentes") return `<g><rect x="${fx-25}" y="${fy-7}" width="20" height="13" rx="5" fill="#2b2b3a"/><rect x="${fx+5}" y="${fy-7}" width="20" height="13" rx="5" fill="#2b2b3a"/><path d="M${fx-5} ${fy-2} h10" stroke="#2b2b3a" stroke-width="2.5"/></g>`;
-  return "";
+  return GEAR().face?.[id]?.(fx,fy)||"";
 }
 
 // ---------- residents ----------
@@ -265,8 +281,8 @@ const ITEMS = {
   bola:I(`<path d="M30 2 v10" stroke="#888" stroke-width="2"/><circle cx="30" cy="32" r="20" fill="#b9a2f0"/><g stroke="#fff" stroke-width="1.5" fill="none" opacity=".8"><path d="M11 26 H49 M10 34 H50 M14 42 H46 M30 12 V52 M20 15 Q12 32 20 49 M40 15 Q48 32 40 49"/></g><rect x="20" y="20" width="8" height="6" fill="#ffd23f"/><rect x="32" y="28" width="8" height="6" fill="#ff8fab"/><rect x="22" y="36" width="8" height="6" fill="#8fd3f4"/><path d="M50 8 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffd23f"/>`),
   // clothes previews reuse wear drawings on a mini pet
 };
-function wearPreview(slot, id){
-  const w = {}; w[slot]=id;
+function wearPreview(slot, id, tint){
+  const w = {tint}; w[slot]=id;
   return pet({base:"mochi",color:"blanco",eyes:"punto",wear:w},"ok");
 }
 
