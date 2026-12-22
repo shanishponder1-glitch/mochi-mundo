@@ -87,6 +87,10 @@ await p.evaluate(() => { document.querySelector("#n-text").value = "zzz"; docume
 await p.evaluate(t => { document.querySelector("#n-text").value = t; document.querySelector("#n-read").click(); }, JSON.stringify(bk)); await p.$eval("#n-conf", e => e.scrollIntoView()); await shot("7-restore");
 await Promise.all([p.waitForNavigation(), p.click("#n-go")]); await sleep(800);
 assert.equal(await p.evaluate(() => __mm.G().coins), 777); assert(await p.evaluate(() => JSON.stringify(STORIES).includes("Beto") && !JSON.stringify(STORIES).includes("Nico"))); await shot("8-restored");
+// tea house: the translation comes with the answer, and a saved word without one can get it
+await p.evaluate(() => { const S = __mm.S(); S.cards = {}; S.custom = { u1: { id: "u1", es: "la palabrota", he: "", t: "שלי", at: 1 } }; __mm.meet?.("u1"); S.cards["u1|r"] = { ivl: 1, due: 1, reps: 1, last: 1 }; __mm.closeSheet(); __mm.openReview(); document.querySelector("#go").click(); }); await sleep(200);
+assert.match(await p.$eval("#show", e => e.textContent), /להציג תרגום/); await p.click("#show"); await p.type("#nohe", "מילה גסה"); await p.click("#nohes"); assert.equal(await p.$eval(".fc .he", e => e.textContent), "מילה גסה"); await p.click('[data-g="3"]'); await sleep(200);
+await p.click("#show"); assert.match(await p.$eval(".fc .he", e => e.textContent), /[א-ת]/); await shot("11-card");
 // market, cooking with bought ingredients, and the objects that teach
 const mk = await p.evaluate(() => { __mm.closeSheet(); const g = __mm.G(); g.coins = 500; g.house = { ...(g.house || {}), rooms: ["sala", "cocina"] }; __mm.openCook(); const q = s => document.querySelector("#sh-body " + s);
   q('[data-r="licuado"]').click(); const missing = !!q("#cbuy"); q("#cbuy").click(); const coins = g.coins, ready = !!q("#cgo"), sugar = g.fridge.azucar; q('#cl0').click(); q('[data-ct="horno"]').click(); const locked = !q('[data-r="pizza"]') && !q('[data-buyr="pizza"]'); g.furn.push({ u: "h1", id: "horno", room: null, x: 50, y: 70 }); q('[data-ct="horno"]').click(); const open = !!q('[data-buyr="pizza"]');

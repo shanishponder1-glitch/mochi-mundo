@@ -645,11 +645,14 @@ function renderCard(){
   const spk=canSpeak()?`<div class="row"><button class="icon" id="play">${SPK} להשמיע</button><button id="slow">לאט</button></div>`:"";
   const showEs = sess.showText||sess.shown||!canSpeak();
   const met = G.met[G.lang]?.[id] ? " · פגשת באי" : "";
+  if(!it.he&&S.custom[id]){ const twin=items().find(x=>x.he&&norm(x.es)===norm(it.es)); if(twin){ it.he=S.custom[id].he=twin.he; putCustom(id); } }
+  const heb = it.he ? `<div class="he">${esc(it.he)}</div>` : `<p class="muted">למילה הזו עוד אין תרגום. אפשר להוסיף:</p><div class="row"><input id="nohe" dir="rtl" placeholder="התרגום בעברית" style="flex:1;min-width:0"><button id="nohes">לשמור</button></div>`;
   let body = dir==="r"
-    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · קושי "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג טקסט</button>`:""}${sess.shown?`<div class="he">${esc(it.he)}</div>${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
-    : `<div class="kind">${c?"חזרה":"עכשיו בכיוון השני"} · להגיד בקול · ${esc(it.t||"")}</div><div class="he">${esc(it.he)}</div>${!sess.shown?`<p class="muted">תגידי בקול בספרדית ארגנטינאית, ואז תבדקי.</p>${canListen()?`<button class="icon" id="mic">${MIC} להגיד ולבדוק</button>`:""}`:""}${sess.heard!=null?`<div class="heard ${similarity(sess.heard,it.es)>=.75?"ok":"no"}">שמעתי: <span lang="es">${esc(sess.heard||"…")}</span></div>`:""}${sess.shown?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>${spk}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`;
-  root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>`:`<button class="pri big" id="show">${dir==="r"?"לבדוק":"להציג תשובה"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
+    ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · קושי "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג את המילה הכתובה</button>`:""}${sess.shown?`<div class="muted">התרגום:</div>${heb}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
+    : `<div class="kind">${c?"חזרה":"עכשיו בכיוון השני"} · להגיד בקול · ${esc(it.t||"")}</div>${heb}${!sess.shown?`<p class="muted">תגידי בקול בספרדית ארגנטינאית, ואז תבדקי.</p>${canListen()?`<button class="icon" id="mic">${MIC} להגיד ולבדוק</button>`:""}`:""}${sess.heard!=null?`<div class="heard ${similarity(sess.heard,it.es)>=.75?"ok":"no"}">שמעתי: <span lang="es">${esc(sess.heard||"…")}</span></div>`:""}${sess.shown?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>${spk}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`;
+  root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<b>ידעת?</b><div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>`:`<button class="pri big" id="show">${dir==="r"?"להציג תרגום":"להציג את הספרדית"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
   root.querySelector("#play")?.addEventListener("click",()=>say(it.es)); root.querySelector("#slow")?.addEventListener("click",()=>say(it.es,{rate:.75}));
+  root.querySelector("#nohes")?.addEventListener("click",()=>{ const v=root.querySelector("#nohe").value.trim(); if(!v||!S.custom[id]) return; S.custom[id].he=v; putCustom(id); renderCard(); });
   root.querySelector("#txt")?.addEventListener("click",()=>{ sess.showText=true; renderCard(); });
   root.querySelector("#show")?.addEventListener("click",()=>{ sess.shown=true; renderCard(); if(dir==="p") say(it.es); });
   root.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>grade(+b.dataset.g,b));
@@ -856,7 +859,7 @@ ${FIX_ASK}
     if(chat.msgs!==msgs) return;
     const reply=String(r.reply||"").trim()||"¿Perdón?"; let f=null;
     if(asked){ f=readFix(asked.text,r); if(f.bad) asked.fixing=true; else { asked.fix=f.fix; asked.better=f.better; } }
-    const words=Array.isArray(r.words)?r.words.filter(w=>w&&w.es).slice(0,3).map(w=>({es:String(w.es),he:String(w.he||"")})):[];
+    const words=Array.isArray(r.words)?r.words.filter(w=>w&&w.es&&w.he).slice(0,3).map(w=>({es:String(w.es),he:String(w.he||"")})):[];
     chat.msgs.push({role:"assistant",text:reply,he:String(r.he||""),words}); chat.busy=false; saveHot();
     if(sc.npc){ G.chatmem[sc.npc]=chat.msgs.slice(-8).map(m=>(m.role==="user"?"Ella: ":"Vos: ")+m.text); if(asked&&friend(sc.npc).talk!==dayKey(Date.now())){ friend(sc.npc).talk=dayKey(Date.now()); addPts(sc.npc,1); } saveG(); }
     if($("sheet").classList.contains("on")) draw(root); if(chat.autoSpeak) say(chat.msgs[chat.msgs.length-1].text,{who:sc.npc||(sc.id==="pet"?"pet":null)});
