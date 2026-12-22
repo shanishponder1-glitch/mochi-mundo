@@ -11,7 +11,9 @@ adb install -r test.apk && grant && adb logcat -c || fail install
 adb shell am start -W -n $PKG/.MainActivity; opens first "ברוכה הבאה" || fail "game did not open"
 node test/device.mjs || fail "device checks"
 adb shell input keyevent HOME; sleep 4; adb shell ls -l /sdcard/Documents/MochiMundo || fail "no automatic backup"
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; opens again "la heladera" || fail "progress lost"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; opens welcome "היום באי" || fail "did not reopen"
+node test/device.mjs again || fail "progress lost"
+opens again "la heladera" || fail "room did not show"
 if [ -f mochi-mundo.apk ]; then
   adb uninstall $PKG; adb install mochi-mundo.apk || fail "signed install"; grant
   adb shell am start -W -n $PKG/.MainActivity; opens signed "ברוכה הבאה" || fail "signed build did not open"
