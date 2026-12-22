@@ -81,28 +81,44 @@ class Recognition {
 window.webkitSpeechRecognition = window.SpeechRecognition = Recognition;
 
 // ---------- AI chat: only with the person's own free Gemini key ----------
-const MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
+// Best first. Each model has its own small free quota, so a busy, slow or missing one is skipped for a while.
+const MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
+const SLOW_MS = 12000;
+let resting = {};
+function modelsNow() {
+  const now = Date.now(), free = MODELS.filter(m => !(resting[m] > now));
+  return free.length ? free : [[...MODELS].sort((a, b) => resting[a] - resting[b])[0]];
+}
+async function askModel(m, prompt, key, think) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(SLOW_MS),
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", ...(think ? { thinkingConfig: { thinkingLevel: "low" } } : {}) } })
+  });
+  const text = await r.text(); let body = {}; try { body = JSON.parse(text); } catch (e) {}
+  if (think && r.status === 400 && /thinking/i.test(body.error?.message || "")) return askModel(m, prompt, key, false);
+  return { status: r.status, ok: r.ok, body };
+}
 async function gemini(prompt, key) {
   let last = null;
-  for (const m of MODELS) {
+  const rest = (m, sec) => { resting[m] = Date.now() + sec * 1000; };
+  for (const m of modelsNow()) {
     let r;
-    try {
-      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(30000),
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
-      });
-    } catch (e) { throw { code: "network" }; }
-    if (r.ok) {
-      const j = await r.json();
-      const t = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
-      const s = t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1);
-      try { return JSON.parse(s); } catch (e) { last = { code: "bad_answer" }; continue; }
+    try { r = await askModel(m, prompt, key, true); }
+    catch (e) {
+      if (e?.name !== "TimeoutError" && e?.name !== "AbortError") throw { code: "network" };
+      rest(m, 60); last = { code: "slow", detail: `${m}: timeout` }; continue;
     }
-    const err = (await r.json().catch(() => ({})))?.error || {};
-    const reason = (err.details || []).map(d => d.reason).find(Boolean) || err.status || "";
+    if (r.ok) {
+      const t = (r.body.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
+      try { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch (e) { last = { code: "bad_answer" }; continue; }
+    }
+    const err = r.body.error || {}, details = err.details || [];
+    const reason = details.map(d => d.reason).find(Boolean) || err.status || "";
     const detail = `${r.status} ${reason}: ${String(err.message || "").replaceAll(key, "***").slice(0, 200)}`;
     if (r.status === 401 || reason === "API_KEY_INVALID") throw { code: "bad_key", detail };
     if (r.status === 400 || r.status === 403) { last = { code: "refused", detail }; continue; }
+    if (r.status === 429) rest(m, /PerDay/i.test(JSON.stringify(details)) ? 3600 : parseFloat(details.map(d => d.retryDelay).find(Boolean)) || 60);
+    else rest(m, r.status === 404 ? 86400 : 30);
     last = { code: r.status === 429 ? "rate_limited" : "failed", detail };
   }
   throw last;
@@ -283,6 +299,7 @@ function settings(box) {
     // Pasting on a phone can add invisible direction marks, spaces or quotes. Keys are letters, digits, . _ -
     const k = q("n-key").value.replace(/[^A-Za-z0-9._-]/g, ""); if (!k) return;
     q("n-keysave").disabled = true; q("n-keymsg").textContent = "בודק את המפתח…";
+    resting = {};
     try { await gemini('Respondé SOLO JSON: {"ok":true}', k); }
     catch (e) {
       if (e.code !== "rate_limited") {

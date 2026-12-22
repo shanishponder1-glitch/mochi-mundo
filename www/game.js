@@ -753,22 +753,51 @@ function addCustom(es,he,t){ es=String(es||"").trim(); he=String(he||"").trim();
   if(items().some(x=>norm(x.es)===norm(es))){ toast("כבר ברשימת החזרות"); return; }
   const id="u"+Date.now().toString(36); S.custom[id]={id,es,he,t:t||"שלי",at:Date.now()}; putCustom(id); meet(id); toast("נוסף לחזרות"); }
 
+// ================= corrections (chat, phone, mate circle) =================
+const FIX_ASK=`Primero corregí la frase de ELLA, después contestale. Son dos cosas separadas.
+"better" = la MISMA frase que escribió ella, corregida: misma idea, misma persona (habla ella, en femenino), misma información. Cambiá solo lo que está mal y dejá igual lo que está bien. Si puso una palabra en hebreo o en otro idioma, ponela en castellano. Nunca pongas ahí tu respuesta, ni una pregunta tuya, ni ideas nuevas. Si la frase ya estaba bien, o solo faltan tildes, mayúsculas o signos, dejá "" .
+"fix" = en hebreo sencillo, en femenino, 1-2 frases: qué palabra estaba mal, cuál es la correcta y por qué, citando las palabras en castellano. No traduzcas la frase entera. Si estaba bien, "".
+Ejemplo. Ella: "Jo soy vegeterian. Me puedo tomar veg?" → "better":"Yo soy vegetariana. ¿Puedo comer algo vegetariano?", "fix":"כותבים Yo ולא Jo, ועל עצמך אומרים vegetariana בנקבה. לאכול זה comer, ו-tomar זה לשתות או לקחת."`;
+// A "correction" made of the character's own answer, or much longer than what she wrote, is not a correction.
+function badFix(text,better,reply){ const b=norm(better).split(" ").filter(Boolean); if(!b.length) return false;
+  const mine=new Set(norm(text).split(" ")), theirs=new Set(norm(reply).split(" ")), taken=b.filter(w=>theirs.has(w)&&!mine.has(w)).length;
+  return (taken>=3&&taken/b.length>=.6)||b.length>String(text).trim().split(/\s+/).length*2+5; }
+function readFix(text,r){ const better=String(r.better||"").trim(), same=norm(better)===norm(text); return {fix:String(r.fix||"").trim(), better:same?"":better, bad:!same&&badFix(text,better,String(r.reply||""))}; }
+// Asks again for the correction alone. No correction is better than a wrong one.
+async function redoFix(text,before,reply){
+  try{ const f=readFix(text,{...await sample.json(`Sos profesora de castellano rioplatense. Tu alumna habla hebreo.
+${before?`Le dijeron: "${before}"\n`:""}Ella escribió: "${text}"
+${FIX_ASK.split("\n").slice(1).join("\n")}
+Respondé SOLO JSON: {"better":"","fix":""}`,{modelTier:"default",cache:false}),reply}); if(!f.bad) return {fix:f.fix,better:f.better}; }catch(e){}
+  return {fix:"",better:""}; }
+async function goodFix(text,r,before){ const f=readFix(text,r); return f.bad?redoFix(text,before,String(r.reply||"")):{fix:f.fix,better:f.better}; }
+// Spanish words inside a Hebrew explanation keep their own direction
+const mixHe=t=>esc(t).replace(/[¿¡]?[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ ,¿¡]*[A-Za-zÀ-ÖØ-öø-ÿ][?!]?/g,x=>x.startsWith("quot")||x==="amp"||x==="lt"||x==="gt"?x:`<bdi lang="es" dir="ltr">${x}</bdi>`);
+const fixHTML=m=>m.fixing?`<div class="fix muted">בודקת את המשפט שלך…</div>`:m.fix||m.better?`<div class="fix">${m.better?`<div class="muted">המשפט שלך, מתוקן:</div><div lang="es" dir="ltr"><b>${esc(m.better)}</b></div>`:""}${m.fix?`<div style="margin-top:4px">${mixHe(m.fix)}</div>`:""}</div>`:"";
+
 // ================= temple: chat =================
 let chat={scene:"pet", msgs:[], busy:false, autoSpeak:true};
 function chatScenes(){ const p=pet(); return [{id:"pet",he:"עם "+(p?.name||"הדמות שלי"),who:p?.name||"Sushimon",npc:null,p:`Sos ${p?.name||"un Sushimon"}, la mascota de la aprendiz: un pequeño ${p?.base||"sushi"} muy tierno, juguetón y curioso, que vive en una isla japonesa pero habla castellano rioplatense. Le hablás con cariño, le preguntás por su día y le contás tus pequeñas aventuras en la isla (el ramen de Kenji, el estanque, el templo).`},
   ].concat(Object.entries(L.people).map(([n,P])=>({id:"p-"+n,he:P.he,who:ART.NPCS[n].name,npc:n,p:P.p+` Vivís en una isla japonesa donde todos hablan castellano rioplatense. Tu amistad con la aprendiz: ${hearts(n)}/10 corazones${hearts(n)>=5?" (son muy amigas, hablale con confianza)":""}.`+(G.chatmem?.[n]?.length?"\nLo que charlaron la última vez:\n"+G.chatmem[n].join("\n"):"")}))).concat(L.chats.map(s=>({...s,npc:null}))); }
+function newChat(){ chat.msgs=[]; chat.busy=false; chat.err=""; }
+// On the phone the first line is ready in the app, so a chat always starts at once.
+function openLine(sc){ const pool=L.openers; let i=Math.floor(Math.random()*pool.length); if(i===chat.lastOpen) i=(i+1)%pool.length; chat.lastOpen=i;
+  const [es,he,words]=pool[i]; chat.msgs.push({role:"assistant",text:es,he,words:words.map(([a,b])=>({es:a,he:b}))}); if(chat.autoSpeak) say(es,{who:sc.npc||(sc.id==="pet"?"pet":null)}); }
+const CHAT_ERR={rate_limited:"המכסה החינמית של Google נגמרה לרגע. כדאי לחכות דקה.",network:"אין כרגע חיבור לאינטרנט.",bad_key:"Google לא מקבלת את המפתח. אפשר להחליף אותו בהגדרות.",slow:"Google עונה לאט עכשיו."};
 function openChat(){
   const draw=root=>{
     const scs=chatScenes(); const sc=scs.find(s=>s.id===chat.scene)||scs[0];
     if(!sample){ drawGuided(root, sc, scs, draw); return; }
+    if(window.MM&&!chat.msgs.length&&!chat.busy) openLine(sc);
     root.innerHTML=`${sc.npc?`<div class="row" style="margin-bottom:8px"><div style="width:56px">${ART.NPCS[sc.npc].draw()}</div><b class="es" lang="es">${esc(sc.who)}</b><span style="color:var(--pinkd)">${"♥".repeat(hearts(sc.npc))}</span></div>`:""}<div class="chips">${scs.map(s=>`<button aria-pressed="${s.id===sc.id}" data-sc="${s.id}">${esc(s.he)}</button>`).join("")}</div>
      <p class="muted">אפשר לכתוב או לדבר, גם לערבב עברית כשחסרה מילה. התיקונים יופיעו בעברית. כל הודעה = מטבע (עד 20 ביום).</p>
      <div class="chat" id="log">${chat.msgs.length?"":`<button class="pri" id="begin">להתחיל שיחה</button>`}${chat.msgs.map((m,i)=>m.role==="user"
-      ?`<div class="msg me"><div lang="es" dir="auto">${esc(m.text)}</div>${m.fix?`<div class="fix">${esc(m.fix)}${m.better?`<div lang="es" dir="ltr" style="margin-top:4px"><b>${esc(m.better)}</b></div>`:""}</div>`:""}</div>`
-      :`<div class="msg them"><div class="who" lang="es">${esc(sc.who)}</div><div lang="es" dir="ltr">${esc(m.text)}</div><div class="tr">${esc(m.he||"")}</div><div class="row" style="margin-top:4px">${canSpeak()?`<button class="ghost icon" data-say="${i}" style="padding:2px 8px;min-height:36px">${SPK}</button>`:""}<button class="ghost" data-tr="${i}" style="padding:2px 10px;min-height:36px;font-size:14px">תרגום</button></div>${(m.words||[]).length?`<div class="chips" style="margin-top:4px">${m.words.map((w,j)=>`<button data-w="${i}:${j}"><span lang="es">${esc(w.es)}</span> · ${esc(w.he)} +</button>`).join("")}</div>`:""}</div>`).join("")}${chat.busy?`<div class="msg them"><div class="muted">…</div></div>`:""}</div>
+      ?`<div class="msg me"><div lang="es" dir="auto">${esc(m.text)}</div><div data-fix="${i}">${fixHTML(m)}</div></div>`
+      :`<div class="msg them"><div class="who" lang="es">${esc(sc.who)}</div><div lang="es" dir="ltr">${esc(m.text)}</div><div class="tr">${esc(m.he||"")}</div><div class="row" style="margin-top:4px">${canSpeak()?`<button class="ghost icon" data-say="${i}" style="padding:2px 8px;min-height:36px">${SPK}</button>`:""}<button class="ghost" data-tr="${i}" style="padding:2px 10px;min-height:36px;font-size:14px">תרגום</button></div>${(m.words||[]).length?`<div class="chips" style="margin-top:4px">${m.words.map((w,j)=>`<button data-w="${i}:${j}"><bdi lang="es" dir="ltr">${esc(w.es)}</bdi> · ${esc(w.he)} +</button>`).join("")}</div>`:""}</div>`).join("")}${chat.busy?`<div class="msg them"><div class="muted">…</div></div>`:""}${chat.err&&!chat.busy?`<div class="fix">${esc(chat.err)} <button class="pri" id="cretry" style="margin-top:6px">לנסות שוב</button></div>`:""}</div>
      <div class="composer">${canListen()?`<button class="icon" id="cmic" aria-label="לדבר">${MIC}</button>`:""}<input id="cin" lang="es" dir="auto" placeholder="Escribí acá…" autocomplete="off"><button class="pri" id="csend">שלח</button></div>
      <div class="row"><label class="row muted"><input type="checkbox" id="cauto" ${chat.autoSpeak?"checked":""} style="min-height:auto;width:20px;height:20px"> להקריא תשובות</label><button class="ghost" id="creset">שיחה חדשה</button></div>`;
-    root.querySelectorAll("[data-sc]").forEach(b=>b.onclick=()=>{ chat.scene=b.dataset.sc; chat.msgs=[]; draw(root); });
+    root.querySelectorAll("[data-sc]").forEach(b=>b.onclick=()=>{ chat.scene=b.dataset.sc; newChat(); draw(root); });
+    root.querySelector("#cretry")?.addEventListener("click",()=>turn(null,root,draw));
     root.querySelector("#begin")?.addEventListener("click",()=>turn(null,root,draw));
     root.querySelectorAll("[data-say]").forEach(b=>b.onclick=()=>say(chat.msgs[+b.dataset.say].text,{who:sc.npc||(sc.id==="pet"?"pet":null)}));
     root.querySelectorAll("[data-tr]").forEach(b=>b.onclick=()=>b.closest(".msg").classList.toggle("open"));
@@ -776,10 +805,10 @@ function openChat(){
     const send=()=>{ const inp=root.querySelector("#cin"); const t=inp.value.replace(/…$/,"").trim(); if(t&&!chat.busy){ inp.value=""; turn(t,root,draw); } };
     root.querySelector("#csend").onclick=send; root.querySelector("#cin").onkeydown=e=>{ if(e.key==="Enter") send(); };
     root.querySelector("#cauto").onchange=e=>{ chat.autoSpeak=e.target.checked; };
-    root.querySelector("#creset").onclick=()=>{ chat.msgs=[]; draw(root); };
+    root.querySelector("#creset").onclick=()=>{ newChat(); draw(root); };
     const cm=root.querySelector("#cmic"); if(cm) cm.onclick=()=>{ if(cm.dataset.on){ stopListen(); return; } cm.dataset.on="1"; cm.style.background="var(--sun)"; const inp=root.querySelector("#cin"); let base=inp.value;
       listen(t=>{ base=inp.value=(base+" "+t).trim(); }, t=>{ inp.value=(base+" "+t).trim()+"…"; }, st=>{ if(st==="idle"){ delete cm.dataset.on; cm.style.background=""; inp.value=inp.value.replace(/…$/,""); } }); };
-    root.querySelector("#log").lastElementChild?.scrollIntoView({block:"nearest"});
+    const end=root.querySelector("#log").lastElementChild; if(end){ end.style.scrollMarginBottom="100px"; end.scrollIntoView({block:"nearest"}); } // above the fixed writing row
   };
   openSheet("המקדש: שיחה", "", draw);
 }
@@ -807,8 +836,8 @@ function drawGuided(root, sc, scs, draw){
 async function turn(userText, root, draw){
   const sc=chatScenes().find(s=>s.id===chat.scene)||chatScenes()[0];
   if(userText){ chat.msgs.push({role:"user",text:userText}); const d=gday(); if(d.chat<20){ d.chat++; saveG(); earn(1,root.querySelector("#csend")); } }
-  chat.busy=true; draw(root);
-  const transcript=chat.msgs.map(m=>(m.role==="user"?"Aprendiz: ":"Vos: ")+m.text).join("\n");
+  chat.busy=true; chat.err=""; draw(root); const msgs=chat.msgs, asked=msgs[msgs.length-1]?.role==="user"?msgs[msgs.length-1]:null, before=asked?[...msgs].reverse().find(m=>m.role==="assistant")?.text||"":"";
+  const transcript=msgs.slice(-16).map(m=>(m.role==="user"?"Aprendiz: ":"Vos: ")+m.text).join("\n");
   const weak=Object.entries(S.cards).filter(([k,c])=>c.lapses).map(([k])=>itemById(k.split("|")[0])?.es).filter(Boolean).slice(0,12);
   const known=items().filter(it=>S.cards[it.id+"|r"]).slice(-40).map(x=>x.es);
   const prompt=`${sc.p}
@@ -819,17 +848,21 @@ Otras palabras que ya vio: ${known.join(" | ")||"(recién empieza)"}
 ${weak.length?"Le cuestan estas, usalas si podés: "+weak.join(" | "):""}
 ${transcript?"Conversación hasta ahora:\n"+transcript:"Empezá vos con un saludo y una pregunta."}
 
-Respondé SOLO JSON: {"reply":"tu turno en castellano","he":"traducción al hebreo","fix":"${userText?"en hebreo, 1-2 frases: corrección amable del último mensaje de la aprendiz; vacío si estaba bien":""}","better":"${userText?"cómo lo diría un argentino, o vacío":""}","words":[{"es":"expresión útil de tu turno","he":"hebreo"}]}  (words: 0 a 2)`;
+${asked?`El último mensaje de ella: "${asked.text}"
+${FIX_ASK}
+`:""}Respondé SOLO JSON, en este orden: {${asked?`"better":"","fix":"",`:""}"reply":"tu turno en castellano, contestando lo que ella dijo","he":"traducción al hebreo de reply","words":[{"es":"expresión útil de tu turno","he":"hebreo"}]}  (words: 0 a 2)`;
   try{
     const r=await sample.json(prompt,{modelTier:"default",cache:false});
-    const last=chat.msgs[chat.msgs.length-1];
-    if(userText&&last&&last.role==="user"){ last.fix=String(r.fix||"").trim(); last.better=String(r.better||"").trim(); if(norm(last.better)===norm(last.text)) last.better=""; }
+    if(chat.msgs!==msgs) return;
+    const reply=String(r.reply||"").trim()||"¿Perdón?"; let f=null;
+    if(asked){ f=readFix(asked.text,r); if(f.bad) asked.fixing=true; else { asked.fix=f.fix; asked.better=f.better; } }
     const words=Array.isArray(r.words)?r.words.filter(w=>w&&w.es).slice(0,3).map(w=>({es:String(w.es),he:String(w.he||"")})):[];
-    chat.msgs.push({role:"assistant",text:String(r.reply||"").trim()||"¿Perdón?",he:String(r.he||""),words}); chat.busy=false; saveHot();
-    if(sc.npc){ G.chatmem[sc.npc]=chat.msgs.slice(-8).map(m=>(m.role==="user"?"Ella: ":"Vos: ")+m.text); if(userText&&friend(sc.npc).talk!==dayKey(Date.now())){ friend(sc.npc).talk=dayKey(Date.now()); addPts(sc.npc,1); } saveG(); }
+    chat.msgs.push({role:"assistant",text:reply,he:String(r.he||""),words}); chat.busy=false; saveHot();
+    if(sc.npc){ G.chatmem[sc.npc]=chat.msgs.slice(-8).map(m=>(m.role==="user"?"Ella: ":"Vos: ")+m.text); if(asked&&friend(sc.npc).talk!==dayKey(Date.now())){ friend(sc.npc).talk=dayKey(Date.now()); addPts(sc.npc,1); } saveG(); }
     if($("sheet").classList.contains("on")) draw(root); if(chat.autoSpeak) say(chat.msgs[chat.msgs.length-1].text,{who:sc.npc||(sc.id==="pet"?"pet":null)});
-  }catch(e){ chat.busy=false; if(e&&e.code==="not_granted") sample=null; else toast(e&&e.code==="rate_limited"?"יותר מדי בקשות, נסי שוב עוד רגע":"משהו השתבש, נסי שוב");
-    if(userText){ chat.msgs.pop(); } draw(root); if(userText) root.querySelector("#cin").value=userText; }
+    if(f?.bad){ const g=await redoFix(asked.text,before,reply); asked.fixing=false; Object.assign(asked,g); const el=chat.msgs===msgs&&root.querySelector(`[data-fix="${msgs.indexOf(asked)}"]`); if(el) el.innerHTML=fixHTML(asked); }
+  }catch(e){ if(chat.msgs!==msgs) return; chat.busy=false; if(e&&e.code==="not_granted") sample=null; else chat.err=CHAT_ERR[e?.code]||"התשובה לא הגיעה.";
+    if($("sheet").classList.contains("on")) draw(root); }
 }
 
 // ================= dictionary =================
@@ -1000,8 +1033,9 @@ async function phoneReply(m, text, root, draw){
 Ella te contestó: "${text}"
 Hablá como una persona real de Argentina en una charla cotidiana: frases simples, lógicas y con sentido en el contexto. Nada de fantasía, exageraciones absurdas ni cosas imposibles (no tenés cien años, no volaste a la luna, no hacés magia). Si contás una anécdota, que sea realista y corta.
 Si podés, usá en tu respuesta alguna de las palabras del día: ${focusEsList().join(" | ")}
-Respondé SOLO JSON: {"fix":"en hebreo, 1-2 frases amables: si hay un error de gramática o de sentido, explicalo; si está bien, decilo en pocas palabras y elogiala","better":"cómo lo escribiría un argentino (natural, con voseo), o vacío si ya estaba perfecto","reply":"tu respuesta por chat, 1-2 oraciones cortas, rioplatense, cálida","he":"traducción al hebreo de reply"}`;
-    try{ const r=await sample.json(prompt,{modelTier:"default",cache:false}); m.fix=String(r.fix||"").trim(); m.better=String(r.better||"").trim(); if(norm(m.better)===norm(text)) m.better=""; m.resp=String(r.reply||"").trim()||"¡Gracias!"; m.respHe=String(r.he||""); }
+${FIX_ASK}
+Respondé SOLO JSON, en este orden: {"better":"","fix":"","reply":"tu respuesta por chat, 1-2 oraciones cortas, rioplatense, cálida","he":"traducción al hebreo de reply"}`;
+    try{ const r=await sample.json(prompt,{modelTier:"default",cache:false}); Object.assign(m,await goodFix(text,r,t.es)); m.resp=String(r.reply||"").trim()||"¡Gracias!"; m.respHe=String(r.he||""); }
     catch(e){ if(e&&e.code==="not_granted") sample=null; fallback(); }
   } else fallback();
   m.busy=false; saveG(); if($("sheet").classList.contains("on")) draw(root); if(S.settings.autoplay) say(m.resp);
@@ -1326,8 +1360,9 @@ async function aiReply(n, ctxEs, text, model){
 Ella contestó: "${text}"
 Hablá como una persona real de Argentina en una charla cotidiana: frases simples, lógicas y con sentido en el contexto. Nada de fantasía, exageraciones absurdas ni cosas imposibles (no tenés cien años, no volaste a la luna, no hacés magia). Si contás una anécdota, que sea realista y corta.
 Si podés, usá alguna de las palabras del día: ${focusEsList().join(" | ")}
-Respondé SOLO JSON: {"fix":"en hebreo, 1-2 frases amables: corregí si hay error; si está bien, elogiala brevemente","better":"cómo lo diría un argentino (voseo), o vacío si estaba perfecto","reply":"tu respuesta, 1-2 oraciones cortas, rioplatense, cálida","he":"traducción al hebreo de reply"}`,{modelTier:"default",cache:false});
-    const better=String(r.better||"").trim(); return {fix:String(r.fix||"").trim(), better:norm(better)===norm(text)?"":better, reply:String(r.reply||"").trim()||"¡Qué bueno!", he:String(r.he||"")}; }
+${FIX_ASK}
+Respondé SOLO JSON, en este orden: {"better":"","fix":"","reply":"tu respuesta, 1-2 oraciones cortas, rioplatense, cálida","he":"traducción al hebreo de reply"}`,{modelTier:"default",cache:false});
+    return {...await goodFix(text,r,ctxEs), reply:String(r.reply||"").trim()||"¡Qué bueno!", he:String(r.he||"")}; }
     catch(e){ if(e&&e.code==="not_granted") sample=null; } }
   return {fix:"", better:norm(model||"")===norm(text)?"":(model||""), reply:"¡Qué bueno! Gracias por contarme.", he:"איזה יופי! תודה שסיפרת."};
 }

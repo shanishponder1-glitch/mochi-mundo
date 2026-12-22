@@ -7,14 +7,14 @@ const b = await puppeteer.launch({ executablePath: process.env.CHROME || "/usr/b
 const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
 const errors = []; p.on("pageerror", e => errors.push(e.message)); p.on("dialog", d => d.dismiss());
 await p.setRequestInterception(true);
-let aiStatus = 200; const aiCalls = [];
+let aiStatus = 200, aiPlan = null; const aiCalls = [];
 p.on("request", r => { const u = r.url(); if (u.startsWith(url) || u.startsWith("data:") || u.startsWith("blob:")) return r.continue();
   const J = o => r.respond({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json", body: JSON.stringify(o) });
   if (r.method() === "OPTIONS") return J({});
   if (u.endsWith("packs/index.json")) return J({ packs: [{ id: "test-1", version: 1 }] });
   if (u.endsWith("packs/test-1.json")) return J({ kind: "mochi-pack", id: "test-1", version: 1, lang: "es", level: 6, words: [["la palabrita <b>nueva", "מילה חדשה", "בדיקה"], ["hola", "כפול", "בדיקה"]] });
   if (u.includes("releases/latest")) return J({ tag_name: "v1.0.99", assets: [{ name: "a.apk", browser_download_url: "https://github.com/x/a.apk" }] });
-  if (u.includes("generativelanguage")) { aiCalls.push(u); return aiStatus === 200 ? J({ candidates: [{ content: { parts: [{ text: '{"reply":"¡Hola! ¿Cómo andás?","he":"היי","fix":"","better":"","words":[]}' }] } }] }) : r.respond({ status: aiStatus, headers: { "access-control-allow-origin": "*" }, body: "{}" }); }
+  if (u.includes("generativelanguage")) { aiCalls.push(u); if (aiPlan) return aiPlan(u, JSON.parse(r.postData()).contents[0].parts[0].text, o => J({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }), (status, o) => r.respond({ status, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify(o) })); return aiStatus === 200 ? J({ candidates: [{ content: { parts: [{ text: '{"reply":"¡Hola! ¿Cómo andás?","he":"היי","fix":"","better":"","words":[]}' }] } }] }) : r.respond({ status: aiStatus, headers: { "access-control-allow-origin": "*" }, body: "{}" }); }
   r.abort(); });
 await p.evaluateOnNewDocument(() => {
   const log = window.__calls = [], ls = {}; let id = 0;
@@ -51,7 +51,17 @@ await p.evaluate(() => { __mm.closeSheet(); __mm.openSettings(); }); await sleep
 aiStatus = 401; await p.type("#n-key", "AQ.bad"); await p.click("#n-keysave"); await sleep(400);
 assert.match(await p.$eval("#n-keymsg", e => e.textContent), /Google דחתה.*401/); assert(!(await p.evaluate(() => localStorage["mm-ai-key"])), "bad key not saved");
 aiStatus = 200; await p.$eval("#n-key", e => { e.value = "\u200f KEY\u200e "; }); await p.click("#n-keysave"); await sleep(400); assert.equal(await p.evaluate(() => localStorage["mm-ai-key"]), "KEY");
-await p.evaluate(() => { __mm.closeSheet(); __mm.openChat(); }); await sleep(150); await p.click("#begin"); await sleep(400); assert.match(await p.$eval("#log", e => e.textContent), /Cómo andás/); await shot("6-ai-chat");
+await p.evaluate(() => { __mm.closeSheet(); __mm.openChat(); }); await sleep(150);
+{ // the chat opens at once without asking Google; a full quota moves to the next model; an answer posing as a correction is asked for again
+  const said = "Jo soy vegeterian. Me puedo tomar veg?", reply = "¡Dale, obvio! ¿Querés que compre vegetales o preferís traer algo vos?", right = "Yo soy vegetariana. ¿Puedo comer algo vegetariano?", used = [];
+  const log = () => p.$eval("#log", e => e.textContent), send = async t => { await p.type("#cin", t); await p.click("#csend"); await sleep(500); };
+  const n = aiCalls.length; assert.equal(await p.$$eval(".msg.them", e => e.length), 1); assert.equal(aiCalls.length, n, "opening line needs no network");
+  aiPlan = (u, prompt, ok, bad) => { const m = u.match(/models\/([^:]+)/)[1]; used.push(m); if (m === "gemini-flash-latest") return bad(429, { error: { status: "RESOURCE_EXHAUSTED", message: "quota", details: [{ retryDelay: "40s" }] } }); if (prompt.startsWith("Sos profesora")) return ok({ better: right, fix: "כותבים Yo ולא Jo" }); return ok({ better: "Dale, no pasa nada. ¿Querés que compre vegetales o preferís traer algo vos?", fix: "אפשר להגיד", reply, he: "סבבה", words: [{ es: "¿Querés?", he: "רוצה?" }] }); };
+  await send(said); let t = await log(); assert(t.includes(reply) && t.includes(right) && !t.includes("no pasa nada"), t); assert.deepEqual(used, ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.6-flash"]); await shot("6-ai-chat");
+  aiPlan = (u, prompt, ok, bad) => bad(503, {}); await send("Hola Kenji"); t = await log(); assert(t.includes("Hola Kenji") && t.includes("לנסות שוב"), "message kept, retry offered"); assert(await p.evaluate(() => document.querySelector("#cretry").getBoundingClientRect().bottom <= document.querySelector(".composer").getBoundingClientRect().top), "retry visible"); await shot("6b-ai-retry");
+  aiPlan = (u, prompt, ok) => ok({ better: "", fix: "", reply: "Todo bien, ¿y vos?", he: "הכול טוב", words: [] }); await p.click("#cretry"); await sleep(500); t = await log(); assert(t.includes("Todo bien") && t.split("Hola Kenji").length === 2 && !t.includes("לנסות שוב"));
+  let late; aiPlan = (u, prompt, ok) => { late = () => ok({ reply: "Llegué tarde", he: "" }); }; await send("Otra cosa"); await p.click('[data-sc="p-maki"]'); await sleep(100); late(); await sleep(300); t = await log(); assert(!t.includes("Llegué tarde") && !t.includes("…"), "late answer does not leak into another chat"); aiPlan = null;
+}
 // key must never leave in a backup
 const text = await p.evaluate(() => { __mm.G().coins = 777; __mm.G().garden = { plots: [{ c: "tomate", t0: Date.now(), lw: Date.now() }, {}, {}, {}, {}] }; __mm.G().house.rooms.push("jardin"); return __mm.exportText(); }); assert(!text.includes("KEY")); assert.equal(JSON.parse(text).app, "mochi-mundo");
 // reminders

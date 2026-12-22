@@ -6,6 +6,22 @@ Object.assign(NAMES, {
 // Hebrew inside a Spanish sentence: isolated, without its own end punctuation
 const heQ = he => "\u2067"+he.replace(/[?!.]+$/,"")+"\u2069";
 
+// First lines of a free chat on the phone: [Spanish, Hebrew, useful words]
+LANG_ES.openers = [
+  ["¡Hola! ¿Cómo andás? ¿Qué hiciste hoy?","היי! מה שלומך? מה עשית היום?",[["¿Qué hiciste?","מה עשית?"]]],
+  ["¡Ey, qué bueno verte! ¿Ya comiste o tenés hambre?","איזה כיף לראות אותך! כבר אכלת או שאת רעבה?",[["tener hambre","להיות רעבה"]]],
+  ["¡Hola! Me estoy preparando un mate. ¿Vos qué tomás a la mañana?","היי! אני מכין/ה לי מאטה. מה את שותה בבוקר?",[["a la mañana","בבוקר"]]],
+  ["¡Buenas! ¿Qué tenés ganas de hacer este fin de semana?","היי! מה בא לך לעשות בסוף השבוע?",[["tener ganas de","להתחשק"],["el fin de semana","סוף השבוע"]]],
+  ["Che, ¿cómo está el tiempo por allá? ¿Hace frío o hace calor?","תגידי, מה מזג האוויר אצלך? קר או חם?",[["hace frío","קר"],["hace calor","חם"]]],
+  ["¡Hola! Hoy me levanté temprano. ¿Vos a qué hora te levantás?","היי! היום קמתי מוקדם. באיזו שעה את קמה?",[["levantarse","לקום"],["temprano","מוקדם"]]],
+  ["¡Hola, hola! Voy a cocinar algo rico. ¿Cuál es tu comida preferida?","היי היי! אני הולך/ת לבשל משהו טעים. מה האוכל האהוב עלייך?",[["algo rico","משהו טעים"]]],
+  ["¡Buenas! Estaba escuchando música. ¿A vos qué música te gusta?","היי! בדיוק הקשבתי למוזיקה. איזו מוזיקה את אוהבת?",[["me gusta","אני אוהבת / מוצא חן בעיניי"]]],
+  ["¡Hola! ¿Estás cansada o tenés energía hoy?","היי! את עייפה או שיש לך אנרגיה היום?",[["cansada","עייפה"]]],
+  ["Che, contame, ¿cómo te fue hoy en el trabajo?","תגידי, ספרי לי, איך היה לך היום בעבודה?",[["contame","ספרי לי"],["¿Cómo te fue?","איך היה לך?"]]],
+  ["¡Hola! Estoy buscando una serie para ver. ¿Me recomendás alguna?","היי! אני מחפש/ת סדרה לראות. את ממליצה לי על משהו?",[["recomendar","להמליץ"]]],
+  ["¡Qué lindo que viniste! ¿Tenés un rato para charlar?","איזה יופי שבאת! יש לך קצת זמן לדבר?",[["un rato","קצת זמן"],["charlar","לפטפט"]]]
+];
+
 LANG_ES.levels = {
   // A word counts once it was remembered again after a break of several days (interval of a week or more).
   stable:7,
