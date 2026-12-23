@@ -279,6 +279,7 @@ body.editing #emo,body.editing #emenu{display:none}
 .mirror{width:150px;margin:10px auto;padding:12px;border:8px solid #d9b26a;border-radius:75px;background:linear-gradient(135deg,#e8f6ff,#fff 45%,#d6ecfb)}
 @media (prefers-reduced-motion:reduce){.rec.spin svg,.pez,.spot.furn[data-call] .ic,.inst.dance svg{animation:none}}
 </style>
+<link href="mundo.css" rel="stylesheet">
 </head>
 <body>
 <div id="hud">
@@ -290,9 +291,8 @@ body.editing #emo,body.editing #emenu{display:none}
 </div>
 <button id="lvbar" hidden aria-label="הרמה שלי"></button>
 <div id="stage">
- <div class="bg" id="bg"></div>
- <div id="spots"></div>
- <div id="pet"><div class="flip"></div></div>
+ <div id="cam"><div class="bg" id="bg"></div><div id="spots"></div><div id="pet"><div class="flip"></div></div></div>
+ <div id="plan" hidden></div><button id="mapbtn" aria-label="כל המקומות באי">🗺️</button><div id="mision" hidden></div>
  <div class="night" id="night"></div>
  <button id="emo" aria-label="תגובות">😊</button><div id="emenu" hidden></div>
  <div id="view-dict"></div>
@@ -312,6 +312,7 @@ body.editing #emo,body.editing #emenu{display:none}
 <script src="musica.js"></script>
 <script src="charlas.js"></script>
 <script src="frases.js"></script>
+<script src="mundo.js"></script>
 <script src="native.js"></script>
 <script src="game.js"></script>
 </body>
