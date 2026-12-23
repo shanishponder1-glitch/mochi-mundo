@@ -15,7 +15,7 @@ const HOUR = 3600e3;
 const $ = id => document.getElementById(id);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-const cfg = () => ({ remind: true, asked: false, ...read(CFG, {}) });
+const cfg = () => ({ remind: true, asked: false, max: 6, ...read(CFG, {}) });
 const setCfg = o => write(CFG, { ...cfg(), ...o });
 const mm = () => window.__mm;
 const toast = t => mm()?.toast(t);
@@ -211,9 +211,13 @@ function daytime(ts, deadline) {
   if (deadline) { const e = new Date(ts); if (h < 9) e.setDate(e.getDate() - 1); e.setHours(21, 30, 0, 0); if (e > Date.now() + 10 * 60e3) return +e; }
   if (h >= 22) d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return +d;
 }
+// kinds of reminders: [key, name, how much it matters when a day is full]
+const KINDS = [["msg", "הודעות מהדמויות", 4], ["quest", "משימות", 5], ["study", "חזרות ובוחן רמה", 6], ["pet", "הדמות שלי", 3], ["garden", "גינה ובנייה", 7], ["event", "אירועים באי", 2]];
+const short = (t, n = 90) => t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t;
 function plan(now = Date.now()) {
-  const G = mm().G(), S = mm().S(), L = lang(), pet = G.pets[G.lang], out = []; if (!pet) return out;
-  const add = (at, es, he, deadline) => { at = daytime(at, deadline); if (at > now + 5 * 60e3) out.push({ at, es, he }); };
+  const G = mm().G(), S = mm().S(), L = lang(), pet = G.pets[G.lang], out = [], c = cfg(); if (!pet) return out;
+  let kind = "pet", go = "home"; const add = (at, es, he, deadline) => { at = daytime(at, deadline); if (at > now + 5 * 60e3 && c["r_" + kind] !== false) out.push({ at, es, he, kind, go }); };
+  const on = (d, h, m = 0) => { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(h, m, 0, 0); return +t; };
   const N = pet.needs, say = {
     h: ["¡Tengo hambre!", `${pet.name} רעב/ה ומחכה לאוכל`], c: ["¡Estoy sucio!", `${pet.name} צריך/ה מקלחת`],
     f: ["Estoy aburrido…", `ל-${pet.name} משעמם בלעדייך`], s: ["Tengo sueño…", `${pet.name} עייף/ה מאוד`]
@@ -225,6 +229,7 @@ function plan(now = Date.now()) {
     const k = Object.keys(at).sort((a, b) => at[a] - at[b])[0]; add(at[k], ...say[k]);
     for (const d of [2, 4, 7, 14]) { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(17, 0, 0, 0); add(+t, "Te extraño…", `${pet.name} עצוב/ה ומתגעגע/ת אלייך`); }
   }
+  kind = "garden"; go = "garden";
   if (G.garden && G.house?.rooms?.includes("jardin")) {
     const D = L.garden, first = {};
     const put = (k, t) => { if (t > now && (!first[k] || t < first[k])) first[k] = t; };
@@ -237,13 +242,31 @@ function plan(now = Date.now()) {
     if (first.ripe) add(first.ripe, "¡Hay verduras maduras!", "יש יבול בשל בגינה");
     if (first.rot) add(first.rot, "¡Cosechá hoy!", "היבול בגינה עומד להירקב", true);
   }
+  go = "home";
   for (const o of L.obras || []) { const s = G.obras?.[o.id]; if (s?.st === "building" && s.until > now) add(s.until, "¡Terminé la obra!", `רמון סיים לבנות את ${o.he}`); }
-  for (let d = 1; d <= 3; d++) { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(10, 30, 0, 0); add(+t, "Tenés mensajes nuevos", "מישהו מהאי כתב לך הודעה בטלפון"); }
+  // what the islanders are up to: the texts are the real ones that wait in the game
+  const N0 = mm().news(), wrote = m => [`${m.who} te escribió 📱`, m.audio ? "🎧 הודעה קולית חדשה מחכה לך בטלפון" : short(m.es)];
+  kind = "msg"; go = "phone";
+  N0.unread.filter(m => !m.quest).slice(0, 2).forEach((m, i) => add(now + (3 + i * 4) * HOUR, `${m.who} te está esperando`, m.audio ? "🎧 ההודעה הקולית עוד מחכה לך" : short(m.es)));
+  N0.ahead.forEach((day, d) => day.forEach((m, i) => add(on(d + 1, i ? 15 : 10, i ? 10 : 20), ...wrote(m))));
+  kind = "quest"; go = "quests";
+  N0.unread.filter(m => m.quest).slice(0, 1).forEach(m => add(now + 2 * HOUR, `⭐ ${m.who} te necesita`, short(m.es)));
+  if (N0.next) add(on(1, 12, 15), "⭐ ¡Misión nueva!", `ל־${N0.next.who} יש משימה חדשה בשבילך: ${N0.next.he}`);
+  if (N0.open[0]) for (const d of [1, 3]) add(on(d, 17, 40), `⭐ ${N0.open[0].es}`, N0.open[0].goal ? "השלב הבא: " + N0.open[0].goal : "המשימה מחכה שתמשיכי");
+  kind = "event";
+  N0.events.forEach((e, d) => { if (!e) return; go = e.room; add(on(d, e.night ? 20 : 16, 20), `${e.s} ${e.es}`, `היום באי: ${e.he}. בואי לאסוף חותמת`); });
+  kind = "study"; go = "exam";
+  if (N0.exam) for (const d of [0, 1, 3]) add(on(d, 13, 30), "🎓 ¿Lista para el examen?", `הבוחן של רמה ${N0.exam} מחכה לך`);
+  else if (N0.left <= 3) add(on(1, 13, 30), "¡Ya casi!", N0.left === 1 ? `עוד מילה אחת לרמה ${N0.lv}` : `עוד ${N0.left} מילים לרמה ${N0.lv}`);
+  go = "review"; for (const d of [1, 2, 3]) add(on(d, 9, 5), "Las palabras de hoy", "המילים החדשות של היום מוכנות. חמש דקות והן בפנים");
   const dueBy = t => Object.values(S.cards).filter(c => c.ivl && c.due <= t).length;
   for (let d = 0; d <= 6; d++) { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(19, 0, 0, 0); const n = dueBy(+t); if (n > 0) add(+t, "¿Repasamos?", n === 1 ? "מילה אחת מחכה לחזרה, לפני שהיא נשכחת" : `${n} מילים מחכות לחזרה, לפני שהן נשכחות`); }
   out.sort((a, b) => a.at - b.at);
-  const keep = [], per = {};
-  for (const n of out) { const day = new Date(n.at).toDateString(); if ((per[day] || 0) >= 3 || (keep.length && n.at - keep[keep.length - 1].at < 90 * 60e3)) continue; per[day] = (per[day] || 0) + 1; keep.push(n); }
+  // full days keep what matters most, at least an hour and a quarter apart
+  const keep = [], per = {}, weight = n => KINDS.find(k => k[0] === n.kind)[2];
+  for (const n of out.slice().sort((a, b) => new Date(a.at).setHours(0, 0, 0, 0) - new Date(b.at).setHours(0, 0, 0, 0) || weight(b) - weight(a) || a.at - b.at)) { const day = new Date(n.at).toDateString(), P = per[day] = per[day] || [];
+    if (P.length >= c.max || P.some(x => Math.abs(x.at - n.at) < 75 * 60e3) || P.filter(x => x.kind === n.kind).length >= (n.kind === "study" ? 3 : 2)) continue; P.push(n); keep.push(n); }
+  keep.sort((a, b) => a.at - b.at);
   return keep;
 }
 let chain = Promise.resolve();
@@ -253,7 +276,7 @@ const reschedule = () => (chain = chain.then(async () => {
   if (!cfg().remind || (await LocalNotifications.checkPermissions()).display !== "granted") return;
   const list = plan();
   if (list.length) await LocalNotifications.schedule({ notifications: list.map((n, i) => ({
-    id: 100 + i, title: n.es, body: n.he, channelId: "pet", isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
+    id: 100 + i, title: n.es, body: n.he, channelId: "pet", isExactNotification: false, extra: { go: n.go }, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
 }).catch(e => console.warn("reminders", e)));
 async function askReminders() {
   const p = await LocalNotifications.requestPermissions(); setCfg({ asked: p.display === "granted" || p.display === "denied" });
@@ -266,8 +289,10 @@ function settings(box) {
   const c = cfg();
   box.innerHTML = `
     <h3>תזכורות</h3>
-    <label class="f row"><input type="checkbox" id="n-rem" ${c.remind ? "checked" : ""} style="min-height:auto;width:22px;height:22px"> לשלוח לי תזכורות (הדמות, הגינה, הודעות וחזרות)</label>
-    <p class="muted">עד 3 ביום, ורק בין 9:00 ל-22:00.</p>
+    <label class="f row"><input type="checkbox" id="n-rem" ${c.remind ? "checked" : ""} style="min-height:auto;width:22px;height:22px"> לשלוח לי תזכורות</label>
+    <div id="n-kinds" ${c.remind ? "" : "hidden"}><div class="row"><span>כמה ביום:</span>${[[3, "מעט"], [6, "הרבה"], [9, "הכי הרבה"]].map(([n, t]) => `<button data-nmax="${n}" aria-pressed="${c.max === n}" ${c.max === n ? 'class="pri"' : ""}>${t} (עד ${n})</button>`).join("")}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:8px">${KINDS.map(([k, t]) => `<label class="row" style="flex-wrap:nowrap;min-height:44px"><input type="checkbox" data-nk="${k}" ${c["r_" + k] === false ? "" : "checked"} style="min-height:auto;width:22px;height:22px;flex:none"> ${t}</label>`).join("")}</div></div>
+    <p class="muted">רק בין 9:00 ל-22:00. לחיצה על תזכורת פותחת את מה שהיא מספרת עליו.</p>
     <h3>גיבוי</h3>
     <div class="row"><button id="n-save">לשמור גיבוי</button><button id="n-load">לשחזר מגיבוי</button></div>
     <p class="muted">${c.autoWhere === "docs" ? "בנוסף, המשחק שומר לבד עותק בתיקייה Documents/MochiMundo בטלפון." : "כדאי לשמור גיבוי ל-Google Drive מדי פעם."}${c.saved ? " גיבוי אחרון ששמרת: " + new Date(c.saved).toLocaleDateString("he-IL") + "." : ""}</p>
@@ -284,7 +309,9 @@ function settings(box) {
     <p class="muted" id="n-ver"></p>`;
   const q = id => box.querySelector("#" + id);
   App.getInfo().then(i => { q("n-ver").textContent = "גרסה " + i.version; }).catch(() => {});
-  q("n-rem").onchange = e => { setCfg({ remind: e.target.checked }); e.target.checked ? askReminders() : reschedule(); };
+  box.querySelectorAll("[data-nmax]").forEach(b => b.onclick = () => { setCfg({ max: +b.dataset.nmax }); reschedule(); settings(box); });
+  box.querySelectorAll("[data-nk]").forEach(b => b.onchange = () => { setCfg({ ["r_" + b.dataset.nk]: b.checked }); reschedule(); });
+  q("n-rem").onchange = e => { setCfg({ remind: e.target.checked }); q("n-kinds").hidden = !e.target.checked; e.target.checked ? askReminders() : reschedule(); };
   q("n-save").onclick = () => shareBackup().catch(() => toast("הגיבוי לא נשמר, נסי שוב"));
   q("n-load").onclick = () => { q("n-in").hidden = !q("n-in").hidden; };
   const take = text => {
@@ -327,10 +354,13 @@ function onBack() {
 // On a slow start Android drops listeners that were added before it finished opening the page.
 // MainActivity sends "nativeready" right after that, and they are added again. Only the newest set answers.
 let listenSet = 0;
+// the game may still be starting when a reminder opens it
+function openFrom(go, tries = 0) { if (!go || go === "home") return; if (mm()?.G?.()?.pets?.es) return setTimeout(() => mm().goTo(go), 700); if (tries < 40) setTimeout(() => openFrom(go, tries + 1), 250); }
 function listen() {
   const n = ++listenSet;
   Mic.addListener("mic", ev => { if (n === listenSet) onMic(ev); });
   App.addListener("backButton", () => { if (n === listenSet) onBack(); });
+  LocalNotifications.addListener("localNotificationActionPerformed", ev => { if (n === listenSet) openFrom(ev?.notification?.extra?.go); });
 }
 listen();
 window.addEventListener("nativeready", listen);
