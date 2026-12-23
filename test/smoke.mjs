@@ -71,11 +71,35 @@ await p.evaluate(() => MM.hidden()); await sleep(300); const pend = await p.eval
 assert((await calls("Filesystem", "writeFile")).length, "auto backup");
 // back button
 await p.evaluate(() => { __mm.closeSheet(); __mm.enterRoom("map"); }); await sleep(300); await p.evaluate(() => __emit("App", "backButton", {})); await sleep(300); assert.equal(await p.evaluate(() => __mm.room()), "home");
-// levels: only words with a long interval count, the gift opens the plaza, the level never drops
+// reminders name what really waits in the game, stay within the limits, follow the switches and open the right place
+const rem = await p.evaluate(() => { const by = {}, days = {}; const P = MM.plan(); for (const n of P) { by[n.kind] = (by[n.kind] || 0) + 1; (days[new Date(n.at).toDateString()] ||= []).push(n.at); }
+  const G = __mm.G(), ahead = __mm.news().ahead[0][0], cfgKey = Object.keys(localStorage).find(k => (localStorage[k] || "").includes('"asked"')), c = JSON.parse(localStorage[cfgKey]); localStorage[cfgKey] = JSON.stringify({ ...c, max: 3, r_msg: false }); const less = MM.plan(); localStorage[cfgKey] = JSON.stringify(c);
+  const D = Math.max(...Object.values(less.reduce((o, n) => { const k = new Date(n.at).toDateString(); o[k] = (o[k] || 0) + 1; return o; }, {})));
+  return { kinds: ["msg", "event", "study"].every(k => by[k]), max: Math.max(...Object.values(days).map(d => d.length)), gap: Math.min(...Object.values(days).flatMap(d => d.slice(1).map((t, i) => (t - d[i]) / 6e4))), real: P.some(n => n.es.startsWith(ahead.who)), off: less.some(n => n.kind === "msg"), D }; });
+assert(rem.kinds && rem.max <= 6 && rem.max > 3 && rem.gap >= 75 && rem.real && !rem.off && rem.D <= 3, JSON.stringify(rem));
+await p.evaluate(() => __emit("LocalNotifications", "localNotificationActionPerformed", { notification: { extra: { go: "phone" } } })); await sleep(1000); assert(await p.$("[data-pt]"), "a reminder opens the phone"); await p.evaluate(() => __mm.closeSheet());
+await p.evaluate(() => { __mm.openSettings(); document.querySelector("#n-kinds").scrollIntoView(); }); await sleep(200); await shot("16-reminders"); await p.evaluate(() => __mm.closeSheet());
+// words: the score follows the answers, the breaks grow, nothing that was counted is lost
+const word = await p.evaluate(() => { const D = 864e5, t0 = new Date(); t0.setHours(12, 0, 0, 0); const run = g => { let c = {}, now = +t0, n = 0, gaps = []; while (!c.m && n < 40) { c = __mm.sched(c, g, now); n++; gaps.push(c.ivl); now = Math.max(now + 6e4, c.ivl ? c.due + 5 * 36e5 : c.due); } return { n, days: Math.round((c.last - t0) / D), gaps, c }; };
+  const good = run(3), easy = run(4), hard = run(2), next = [good.c]; for (let i = 0; i < 3; i++) next.push(__mm.sched(next.at(-1), 3, next.at(-1).due + 36e5)); const lost = __mm.sched(next[1], 1, next[1].due), low = __mm.sched({ ...__mm.sched({}, 1, +t0) }, 1, +t0);
+  const two = __mm.sched({ v: 2, sc: 5, ok: 3, dn: 2, ivl: 4, last: +t0 }, 1, +t0);
+  return { good: [good.n, good.days, good.gaps.join()], easy: [easy.n, easy.days], hard: hard.days, later: next.map(c => c.ivl), lost: [lost.m, lost.sc, lost.ivl], low: low.sc, two: [two.sc, two.ivl], old: [__mm.mastered({ ivl: 8, reps: 4 }), __mm.mastered({ ivl: 3, reps: 3 }), !!__mm.sched({ ivl: 3, reps: 3, last: +t0 - 3 * D }, 3, +t0).m] }; });
+assert.deepEqual(word, { good: [4, 3, "0,1,2,7"], easy: [3, 3], hard: 6, later: [7, 21, 60, 60], lost: [0, 5, 0], low: 0, two: [3, 1], old: [true, false, true] });
+// every word gives a fair quiz question: four different answers, one of them right, and the gap is really in the sentence
+const qz = await p.evaluate(() => { const bad = []; let own = 0; const V = LANGS.es.vocab.concat(LANGS.es.deck); V.forEach((it, i) => { for (const k of [i, i + 1]) { const q = __mm.examQ(it, k), T = q.opts.map(o => o.t); if (T.length !== 4 || new Set(T).size !== 4 || q.opts.filter(o => o.ok).length !== 1 || !q.s.es.includes(q.s.w) || !/[א-ת]/.test(q.s.he)) bad.push(it.es + " " + q.kind + " " + T); } if (it.w && __mm.quizSentence(it)) own++; }); return { bad: bad.slice(0, 10), own: own / LANGS.es.vocab.length, frases: LANGS.es.frases.every(f => f.length === 3 && f[1].split("*").length === 3) }; });
+assert.deepEqual(qz.bad, []); assert(qz.own > .9 && qz.frases, "sentences: " + qz.own);
+// levels: enough mastered words open a quiz, failing costs nothing, passing gives the level, and it never drops
 const lv = await p.evaluate(() => { const S = __mm.S(), v = LANGS.es.vocab, D = 864e5, now = Date.now(); const put = (n, ivl) => v.slice(0, n).forEach(x => { S.cards[x.id + "|r"] = { ivl, due: now + ivl * D, reps: 3, last: now }; });
-  put(30, 3); __mm.levelCheck(); const a = __mm.playerLv(); put(10, 8); __mm.levelCheck(); return [a, __mm.playerLv(), __mm.partyOpen()]; });
-assert.deepEqual(lv, [1, 2, true]); await sleep(300); await p.click("#lvopen"); await sleep(700); await shot("9-level-gift"); await p.click("#lvgo"); await sleep(400); assert.equal(await p.evaluate(() => __mm.room()), "plaza"); assert(await p.evaluate(() => __mm.actors().length >= 2), "islanders"); await shot("10-plaza");
-assert.equal(await p.evaluate(() => { for (const k in __mm.S().cards) __mm.S().cards[k].ivl = 1; __mm.levelCheck(); return __mm.playerLv(); }), 2);
+  put(30, 3); __mm.levelCheck(); const a = __mm.examReady(); put(10, 8); __mm.levelCheck(); return [a, __mm.examReady(), __mm.playerLv(), __mm.partyOpen()]; });
+assert.deepEqual(lv, [false, true, 1, false]);
+const exam = async () => { for (let i = 0; i < 12 && await p.$("[data-x]"); i++) { await p.evaluate(() => { const B = [...document.querySelectorAll("[data-x]")], q = __mm.exam(); B[q.opts.findIndex(o => !o.ok)].click(); }); if (i === 0) { await sleep(400); await shot("13-exam"); assert(await p.$eval("#qnext", e => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight; }), "next button in view"); } await p.$eval("#qnext", e => e.click()); await sleep(30); } };
+await p.evaluate(() => { __mm.openExam(); }); await shot("13-exam-intro"); await p.click("#exs"); await exam(); assert(await p.$("#exr"), "a failed quiz offers a short review");
+{ assert.equal(await p.evaluate(() => __mm.playerLv()), 1); await shot("14-exam-again"); await p.click("#exr"); await sleep(50); await shot("15-exam-review"); for (let i = 0; i < 9 && await p.$("#exn"); i++) { await p.$eval("#exn", e => e.click()); await sleep(30); } assert(await p.$("[data-x]"), "after the short review the quiz starts again"); }
+// answer it right, from the word list
+await p.evaluate(() => { __mm.closeSheet(); __mm.openExam(); document.querySelector("#exs").click(); });
+for (let i = 0; i < 9 && await p.$("[data-x]"); i++) { await p.evaluate(() => { const B = [...document.querySelectorAll("[data-x]")], q = __mm.exam(); B[q.opts.findIndex(o => o.ok)].click(); }); await p.$eval("#qnext", e => e.click()); await sleep(30); }
+assert.deepEqual(await p.evaluate(() => [__mm.playerLv(), __mm.partyOpen()]), [2, true]); await sleep(300); await p.click("#lvopen"); await sleep(700); await shot("9-level-gift"); await p.click("#lvgo"); await sleep(400); assert.equal(await p.evaluate(() => __mm.room()), "plaza"); assert(await p.evaluate(() => __mm.actors().length >= 2), "islanders"); await shot("10-plaza");
+assert.equal(await p.evaluate(() => { for (const k in __mm.S().cards) __mm.S().cards[k] = { ivl: 1, reps: 2, due: Date.now() }; __mm.levelCheck(); return __mm.playerLv(); }), 2);
 // packs + update check
 await p.evaluate(() => { __mm.closeSheet(); return MM.checkOnline(true); }); await p.reload(); await sleep(800);
 assert(await p.evaluate(() => LANGS.es.vocab.some(v => v.es === "la palabrita bnueva"))); assert.equal(await p.evaluate(() => LANGS.es.vocab.filter(v => v.es === "hola").length), 1);

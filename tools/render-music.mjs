@@ -27,10 +27,10 @@ function track(ev, bpm) {
   for (const [t, , b] of ev) { body.push(...vlq(t - p), ...b); p = t; } body.push(0, 0xFF, 0x2F, 0);
   return Buffer.concat([Buffer.from([0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, TPB >> 8, TPB & 255, 0x4D, 0x54, 0x72, 0x6B, ...[24, 16, 8, 0].map(x => body.length >> x & 255)]), Buffer.from(body)]);
 }
-function mp3(mid, end, name) {
+function mp3(mid, end, name, fx = "") {
   const m = path.join(tmp, "a.mid"), w = path.join(tmp, "a.wav"); fs.writeFileSync(m, mid);
   execFileSync("fluidsynth", ["-ni", "-q", "-g", "0.8", "-r", "44100", "-F", w, SF, m]);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", w, "-t", String(end), "-af", `loudnorm=I=-17:TP=-1.5,afade=t=out:st=${end - .8}:d=0.8`, "-ac", "1", "-ar", "32000", "-b:a", "56k", "-map_metadata", "-1", `www/audio/${name}.mp3`]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", w, "-t", String(end), "-af", `${fx}loudnorm=I=-17:TP=-1.5,afade=t=out:st=${end - .8}:d=0.8`, "-ac", "1", "-ar", "32000", "-b:a", "56k", "-map_metadata", "-1", `www/audio/${name}.mp3`]);
 }
 fs.mkdirSync("www/audio", { recursive: true }); const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mus-"));
 for (const s of ctx.LANG_ES.canciones) if (s.kind === "coro" && (!only.length || only.includes(s.id))) for (const inst of ["g", "b"]) {
@@ -39,5 +39,8 @@ for (const s of ctx.LANG_ES.canciones) if (s.kind === "coro" && (!only.length ||
 // single chords (3 seconds each) and piano notes (2 seconds each) for playing freely
 const notes = (prog, list, step, len) => { const ev = [[0, -1, [0xC0, prog]], [0, -1, [0xB0, 91, 40]]]; list.forEach((ns, i) => ns.forEach((n, j) => { const t = i * step + j * .022; ev.push([Math.round(t * 960), 1, [0x90, n, 100 - j * 3]], [Math.round((t + len) * 960), 0, [0x80, n, 0]]); })); ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); return track(ev, 120); };
 const six = ["Do", "Rem", "Mim", "Fa", "Sol", "Lam"].map(c => CH[c]);
+// the drum: a skin hit and a rim click together, so a small phone speaker carries it too
+const hit = [[0, 1, [0x99, 48, 110]], [0, 1, [0x99, 63, 127]], [4, 1, [0x99, 37, 90]], [900, 0, [0x89, 48, 0]], [900, 0, [0x89, 63, 0]], [900, 0, [0x89, 37, 0]]];
+if (!only.length || only.includes("bombo")) mp3(track(hit, 120), 1, "bombo", "highpass=f=300,equalizer=f=500:t=q:w=1:g=6,acompressor=threshold=0.1:ratio=4:makeup=3,");
 if (!only.length) for (const [f, m, len] of [["acordes-g", notes(24, six.map(n => [n[0] - 12, n[2] - 12, n[0], n[1], n[2], n[0] + 12].map(x => 60 + x)), 3, 2.4), 18], ["acordes-b", notes(23, six.map(n => n.map(x => 48 + x)), 3, 1.6), 18], ["piano", notes(0, [0, 2, 4, 5, 7, 9, 11, 12].map(n => [60 + n]), 2, 1.3), 16]]) mp3(m, len, f);
 fs.rmSync(tmp, { recursive: true });

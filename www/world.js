@@ -7,8 +7,7 @@ Object.assign(NAMES, {
 const heQ = he => "\u2067"+he.replace(/[?!.]+$/,"")+"\u2069";
 
 LANG_ES.levels = {
-  // A word counts once it was remembered again after a break of several days (interval of a week or more).
-  stable:7,
+  // need: how many mastered words (see sched in game.js) open the quiz for each level.
   need:[0,10,22,37,55,76,100,128,160,196], after:40,
   list:[
     {t:"Recién llegada", he:"חדשה באי"},
