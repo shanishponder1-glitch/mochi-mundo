@@ -212,29 +212,19 @@ function renderHud(){
 
 // ================= world / rooms =================
 const R = (es,he) => ({es,he});
+const ROOMS_OUT = new Set(["bici","muelle"]); // places on the island without an inside
 const ROOMS = {
-  map:{scene:"map", title:R("La isla","האי"), floor:[12,92], start:[50,62], spots:[
-    {id:"home",x:26,y:30,ic:"home",t:R("Mi casa","הבית שלי"),go:"home"},
-    {id:"teahouse",x:72,y:26,ic:"teahouse",t:R("La casa de té","בית התה: חזרות"),go:"teahouse"},
-    {id:"ramen",x:24,y:52,ic:"ramen",t:R("El ramen de Kenji","דוכן הראמן"),go:"ramen"},
-    {id:"pond",x:76,y:50,ic:"pond",t:R("El estanque","בריכת הקוי"),go:"pond"},
-    {id:"bamboo",x:30,y:76,ic:"bamboo",t:R("El bosque de bambú","יער הבמבוק: סיפורים"),go:"bamboo"},
-    {id:"temple",x:72,y:74,ic:"temple",t:R("El templo","המקדש: שיחה"),go:"temple"},
-    {id:"market",x:50,y:90,ic:"market",t:R("El mercado","השוק"),go:"market"},
-    {id:"barrio",x:50,y:44,ic:"barrio",t:R("El barrio","השכונה: לבקר חברים"),go:"barrio"},
-    {id:"club",x:50,y:66,ic:"mate",t:R("El club del mate","מועדון המאטה: האזנה"),go:"club"},
-    {id:"plaza",x:47,y:16,ic:"plaza",t:R("La plaza","הכיכר: משחק זיכרון"),go:"plaza"},
-    {id:"playa",x:87,y:91,ic:"playa",t:R("La playa","החוף: ציד אוצרות"),go:"playa"}]},
+  map:{scene:"map", title:R("La isla","האי"), floor:[2,98], start:[28,23], spots:L.isla.sitios.map(([id,ic,es,he])=>({id,ic,t:R(es,he),go:ROOMS_OUT.has(id)?null:id,x:MUNDO.sitios[id][0]/MUNDO.W*100,y:MUNDO.sitios[id][1]/MUNDO.H*100}))},
+  juegos:{scene:"juegos", title:R("El salón de juegos","חדר המשחקים"), floor:[66,94], start:[30,90], npc:{id:"zoe",x:70,y:80,act:()=>openJuegos()}, spots:[
+    {id:"tarjetas",x:20,y:44,em:"🃏",t:R(...L.juegos.tarjetas),act:()=>openTarjetas()},{id:"memo",x:50,y:44,em:"🍥",t:R(...L.juegos.memo),act:()=>openMemo()},{id:"arrastrar",x:80,y:44,em:"🧲",t:R(...L.juegos.arrastrar),act:()=>openArrastrar()},{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  heladeria:{scene:"heladeria", title:R("La heladería","הגלידרייה"), floor:[70,95], start:[30,92], npc:{id:"gigi",x:60,y:66,act:()=>openHelado()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  granja:{scene:"granja", title:R("La granja","החווה"), floor:[66,95], start:[34,92], npc:{id:"nelly",x:64,y:78,act:()=>openGranja()}, spots:[{id:"door",x:10,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
+  faro:{scene:"faro", title:R("El faro","המגדלור"), floor:[66,95], start:[30,92], npc:{id:"farero",x:70,y:82,act:()=>openFaro()}, spots:[{id:"door",x:10,y:88,ic:"muelle",t:R("al bote","לסירה"),go:"map"}]},
   plaza:{scene:"plaza", title:R("La plaza","הכיכר"), floor:[64,95], start:[30,92], npc:{id:"coco",x:66,y:74,act:()=>openMemo()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
   playa:{scene:"playa", title:R("La playa","החוף"), floor:[62,95], start:[40,92], npc:{id:"quique",x:62,y:74,act:()=>openTesoro()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
   club:{scene:"home", look:["#fff3e0","#ffe6c4","#a87452","#8e5f40"], title:R("El club del mate","מועדון המאטה"), floor:[66,92], start:[30,88], npc:{id:"panda",x:62,y:78,act:()=>openListen("ronda")}, decor2:[["alfombra",50,88],["sillon",84,70],["guitarra",12,62],["tocadiscos",84,48],["reloj",42,24],["bandoneon",36,62]], spots:[{id:"radio",x:22,y:40,ic:"radio",t:R("Radio Che","רדיו: האזנה"),act:()=>openListen("radio")},{id:"ronda",x:62,y:52,ic:"mate",t:R("la ronda","סבב מאטה"),act:()=>openListen("ronda")},{id:"door",x:10,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   barrio:{scene:"barrio", title:R("El barrio","השכונה"), floor:[70,82], start:[50,76], spots:[{id:"door",x:50,y:90,ic:"door",t:R("salir","לאי"),go:"map"}]},
   home:{scene:"home", title:R("Mi casa","הבית שלי"), floor:[66,90], start:[36,82], spots:[
-    {id:"fridge",x:14,y:52,ic:"leche",t:R("la heladera","מקרר: להאכיל"),act:()=>care("food")},
-    {id:"bath",x:86,y:52,ic:"bath",t:R("el baño","אמבטיה: לרחוץ"),act:()=>care("wash")},
-    {id:"toys",x:14,y:76,ic:"pelota_rojo",t:R("los juguetes","צעצועים: לשחק"),act:()=>care("play")},
-    {id:"bed",x:86,y:76,ic:"cama",t:R("la cama","מיטה: לישון"),act:()=>care("sleep")},
-    {id:"closet",x:50,y:12,ic:"closet",t:R("el ropero","ארון: להתלבש ולעצב"),act:()=>openCloset()},
     {id:"door",x:50,y:91,ic:"door",t:R("salir","לצאת לאי"),go:"map"}]},
   teahouse:{scene:"teahouse", title:R("La casa de té","בית התה של דוניה מוצ'י"), floor:[64,94], start:[30,88], npc:{id:"mochiAbuela",x:60,y:72,act:()=>openReview()}, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
   ramen:{scene:"ramen", title:R("El ramen de Kenji","דוכן הראמן"), floor:[74,96], start:[25,92], npc:{id:"chef",x:55,y:66,act:()=>openRamen()}, spots:[{id:"door",x:90,y:88,ic:"door",t:R("salir","לאי"),go:"map"}]},
@@ -252,6 +242,10 @@ const NPC_LINES = {
   panda:[["¡Hola! ¿Tomamos unos mates?","היי! נשתה קצת מאטה?"],["Sentate, que la ronda recién empieza.","שבי, הסבב רק מתחיל."]],
   neko:[["¡Buenas! ¿Qué vas a llevar?","שלום! מה תיקחי?"],["Hoy tenemos cosas re lindas.","היום יש לנו דברים ממש יפים."]],
   coco:[["¿Jugamos al Memotest?","נשחק במשחק הזיכרון?"],["Tranqui, sentate un rato en la plaza.","בנחת, שבי קצת בכיכר."]],
+  zoe:[["¿Jugamos con las palabras?","נשחק עם המילים?"],["¡Hoy te gano yo!","היום אני אנצח אותך!"]],
+  gigi:[["¡Hola! ¿De qué lo querés?","היי! באיזה טעם את רוצה?"],["Hoy hay dulce de leche casero.","היום יש דולסה דה לצ'ה ביתית."]],
+  nelly:[["¡Bienvenida al campo!","ברוכה הבאה לחווה!"],["¿Me ayudás con los animales?","תעזרי לי עם החיות?"]],
+  farero:[["¡Una visita! Acá no viene nadie.","אורחת! אף אחד לא בא לכאן."],["Desde arriba se ve todo el lago.","מלמעלה רואים את כל האגם."]],
   quique:[["¡Hay tesoros en la arena!","יש אוצרות בחול!"],["¿Tenés una pala? Vamos a cavar.","יש לך את? בואי נחפור."]]
 };
 const EXTRA_IC = {
@@ -259,8 +253,9 @@ const EXTRA_IC = {
   closet:`<svg viewBox="0 0 60 60"><rect x="10" y="4" width="40" height="52" rx="4" fill="#d9a066"/><path d="M30 4 v52" stroke="#a06a40" stroke-width="2"/><circle cx="26" cy="30" r="2" fill="#6a4028"/><circle cx="34" cy="30" r="2" fill="#6a4028"/></svg>`,
   rooms:`<svg viewBox="0 0 60 60"><rect x="6" y="10" width="22" height="20" fill="#ffe9ef" stroke="#ff8fab" stroke-width="2"/><rect x="32" y="10" width="22" height="20" fill="#e9f6ff" stroke="#8fd3f4" stroke-width="2"/><rect x="6" y="34" width="22" height="20" fill="#f3ecff" stroke="#9b7fe0" stroke-width="2"/><rect x="32" y="34" width="22" height="20" fill="#e6fbf3" stroke="#5bbf6a" stroke-width="2"/><path d="M43 39 v10 M38 44 h10" stroke="#5bbf6a" stroke-width="3"/></svg>`,
   deco:`<svg viewBox="0 0 60 60"><rect x="8" y="30" width="44" height="22" rx="8" fill="#ffd23f"/><rect x="14" y="20" width="32" height="14" rx="6" fill="#ffe7a3"/><path d="M40 6 l14 14 l-6 6 l-14 -14z" fill="#ff8fab"/><path d="M34 12 l-6 6" stroke="#ff8fab" stroke-width="4"/></svg>`,
-  cmd:`<svg viewBox="0 0 60 60"><path d="M8 10 h44 a6 6 0 0 1 6 6 v20 a6 6 0 0 1 -6 6 h-26 l-10 10 v-10 h-8 a6 6 0 0 1 -6 -6 v-20 a6 6 0 0 1 6 -6z" fill="#ffd23f"/><text x="30" y="33" font-size="16" text-anchor="middle" font-weight="700" fill="#7a4a00">¡Dale!</text></svg>`,
+  cmd:`<svg viewBox="0 0 60 60"><path d="M8 10 h44 a6 6 0 0 1 6 6 v20 a6 6 0 0 1 -6 6 h-26 l-10 10 v-10 h-8 a6 6 0 0 1 -6 -6 v-20 a6 6 0 0 1 6 -6z" fill="#ffd23f"/><text x="30" y="33" direction="ltr" unicode-bidi="embed" font-size="16" text-anchor="middle" font-weight="700" fill="#7a4a00">¡Dale!</text></svg>`,
   radio:`<svg viewBox="0 0 60 60"><rect x="6" y="20" width="48" height="32" rx="8" fill="#ff8fab"/><circle cx="20" cy="36" r="9" fill="#fff"/><circle cx="20" cy="36" r="4" fill="#e0587e"/><rect x="34" y="28" width="14" height="6" rx="2" fill="#fff"/><circle cx="38" cy="43" r="3" fill="#fff"/><circle cx="46" cy="43" r="3" fill="#fff"/><path d="M14 20 L40 6" stroke="#555" stroke-width="3"/></svg>`,
+  stairs:`<svg viewBox="0 0 60 60"><path d="M6 56V46H18V36H30V26H42V16H54V56z" fill="#d9a066"/><path d="M6 46H18V36H30V26H42V16H54" stroke="#a06a40" stroke-width="3" fill="none"/><path d="M8 34L46 4" stroke="#ff8fab" stroke-width="5" stroke-linecap="round"/><path d="M14 30V40M28 19V30M42 8V18" stroke="#ff8fab" stroke-width="3"/></svg>`,
   door:`<svg viewBox="0 0 60 60"><rect x="14" y="6" width="32" height="50" rx="14" fill="#ffc9d6" stroke="#fff" stroke-width="3"/><circle cx="38" cy="32" r="3" fill="#e0587e"/></svg>`
 };
 const FURN_POS = {lampara:[30,52],alfombra:[50,80],planta:[66,58],mesa:[34,66],cuadro:[26,26],linterna:[74,22],bonsai:[66,70],almohadon:[60,86],pecera:[40,46],tele:[50,48]};
@@ -268,6 +263,8 @@ const FURN_POS = {lampara:[30,52],alfombra:[50,80],planta:[66,58],mesa:[34,66],c
 function migrateHouse(){
   if(!G.house) G.house={rooms:["sala"]};
   if(!G.furn){ G.furn=[]; for(const f of (G.own||[])) if(FURN.includes(f)){ const pos=FURN_POS[f]||[50,70]; G.furn.push({u:f+Date.now().toString(36)+Math.random().toString(36).slice(2,5), id:f, room:(G.placed||[]).includes(f)?"sala":null, x:pos[0], y:pos[1]}); } G.own=(G.own||[]).filter(f=>!FURN.includes(f)); }
+  // the fridge, bath, toys, bed and wardrobe used to be nailed to the living room; now they are furniture like the rest
+  if(!G.house.base){ G.house.base=1; for(const [id,x,y] of L.casa.base) G.furn.push({u:"base-"+id,id,b:1,room:"sala",x,y}); }
   G.friends=G.friends||{}; G.chatmem=G.chatmem||{};
 }
 const ROOM_LOOK={cocina:["#e9f6ff","#d6ecfb","#f4f0e6","#e0d8c8"], dormitorio:["#f3ecff","#e6dbff","#d9b48a","#c89e72"], bano:["#e6fbf3","#cff3e3","#ffffff","#e6e6e6"]};
@@ -276,18 +273,18 @@ function getRoom(id){
   if(ROOMS[id]) return ROOMS[id];
   if(id.startsWith("home-")){ const k=id.slice(5); if(!G.house.rooms.includes(k)) return null; const nm=L.homeRooms[k];
     return {scene:OUTDOOR.includes(k)?"garden":"home", look:OUTDOOR.includes(k)?null:ROOM_LOOK[k], title:R(nm[0],nm[1]), floor:OUTDOOR.includes(k)?[52,92]:[66,90], decor2:k==="quincho"?[["banco",20,70],["farol",86,58]]:null, start:[40,82], spots:[
-      {id:"door",x:50,y:91,ic:"door",t:R("el living","לסלון"),go:"home"},
-      {id:"deco",x:86,y:30,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()}].concat(k==="cocina"?[{id:"cook",x:16,y:40,ic:"hornalla",t:R("cocinar","לבשל")}]:[]).map(x=>x.id==="cook"?{...x,act:()=>openCook()}:x)}; }
+      {id:"deco",x:80,y:29,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()}].concat(k==="cocina"?[{id:"cook",x:28,y:42,ic:"hornalla",t:R("cocinar","לבשל")}]:[]).map(x=>x.id==="cook"?{...x,act:()=>openCook()}:x)}; }
   if(id.startsWith("visit-")){ const n=id.slice(6), P=L.people[n]; if(!P) return null; const nm=ART.NPCS[n].name;
     return {scene:"home", look:P.wall, title:R("La casa de "+nm, "הבית של "+P.he), floor:[66,90], start:[26,86], npc:{id:n,x:62,y:78,act:()=>openVisit(n)}, decor:P.decor, spots:[{id:"door",x:10,y:88,ic:"door",t:R("salir","לשכונה"),go:"barrio"}]}; }
   return null;
 }
 const PEOPLE_DECOR={maki:[["tele",80,46],["calendario",20,30],["bombo",20,66],["sillon",40,68],["alfombra",50,86]],nigiri:[["cucu",24,26],["cuadro",74,26],["mesa",28,66],["florero",28,54],["cafetera",86,58]],usagi:[["piano",22,62],["cuadro",50,26],["guitarra",88,56],["planta",8,56],["almohadon",40,88]],panda:[["reloj",50,24],["bonsai",16,60],["pava",36,60],["kotatsu",84,68],["farol",90,46]],kitsune:[["linterna",26,22],["reloj",50,24],["globoterraqueo",20,60],["estante",84,54],["espejo",40,60]],tanuki:[["linterna",78,20],["tocadiscos",22,58],["estante",86,54],["kotatsu",34,76],["bandoneon",42,58]]};
 let room="map", petPos=[50,62], busy=false, editMode=false;
-function enterRoom(id, instant){
+function enterRoom(id, instant, via){
   migrateHouse(); if(editMode) stopEdit(true); $("pet").querySelector(".bubble")?.remove(); clearTimeout(petBubble.h);
   let R0=getRoom(id); if(!R0||areaLv(id)>playerLv()){ id="map"; R0=ROOMS.map; }
-  room=id;
+  const from=room; if(!via) houseTok++; standUp(); stopTravel(); if(via) slideOut(via);
+  room=id; document.body.classList.toggle("onmap",id==="map");
   $("view-dict").classList.remove("on");
   const navKey = id==="map"||id==="home" ? id : homeKey(id) ? "home" : "";
   document.querySelectorAll("#nav button").forEach(b=>{ if(b.dataset.n===navKey) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
@@ -296,17 +293,19 @@ function enterRoom(id, instant){
   let html=`<div class="room-title"><span class="es" lang="es">${esc(R0.title.es)}</span>${esc(R0.title.he)}</div>`;
   const hk=homeKey(id);
   if(hk){ for(const f of G.furn.filter(f=>f.room===hk)) html+=furnEl(f); }
-  if(R0.decor2){ for(const [f,x,y] of R0.decor2) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic">${itemPic(f)}</div></div>`; }
-  if(id.startsWith("visit-")){ for(const [f,x,y] of (PEOPLE_DECOR[id.slice(6)]||[])) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic">${itemPic(f)}</div></div>`; }
+  if(hk) html+=doorsHTML(hk);
+  if(id==="map") html+=islandHTML();
+  if(R0.decor2){ for(const [f,x,y] of R0.decor2) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic" style="width:${SIZE[f]||70}px;height:${SIZE[f]||70}px">${itemPic(f)}</div></div>`; }
+  if(id.startsWith("visit-")){ for(const [f,x,y] of (PEOPLE_DECOR[id.slice(6)]||[])) html+=`<div class="spot furn" style="left:${x}%;top:${y}%" data-fx="${f}"><div class="ic" style="width:${SIZE[f]||70}px;height:${SIZE[f]||70}px">${itemPic(f)}</div></div>`; }
   let spots=R0.spots.slice();
-  if(id==="home"){ spots=spots.concat([{id:"rooms",x:14,y:30,ic:"rooms",t:R("las habitaciones","חדרים בבית"),act:()=>openRooms()},{id:"deco",x:86,y:30,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()},{id:"cmd",x:50,y:40,ic:"cmd",t:R("¡Dale!","לתת לו הוראות"),act:()=>openCmd()}]); }
+  if(id==="home"){ spots=spots.concat([{id:"deco",x:80,y:29,ic:"deco",t:R("decorar","לסדר רהיטים"),act:()=>startEdit()},{id:"cmd",x:20,y:29,ic:"cmd",t:R("¡Dale!","לתת לו הוראות"),act:()=>openCmd()}]); }
   if(id==="barrio"){ spots=Object.keys(L.people).map((n,i)=>({id:"h"+n,x:[20,50,80,20,50,80][i],y:[34,30,34,62,58,62][i],ic:L.people[n].house,t:R((questAt(n)?"⭐ ":"")+ART.NPCS[n].name.replace(" la kitsune",""),(G.friends[n]?"♥".repeat(Math.min(5,Math.floor((G.friends[n].pts||0)/4))):"")||"לבקר"),go:"visit-"+n})).concat(R0.spots); }
   const ev=eventToday(); if(ev&&ev.room===id) spots.push({id:"event",x:ev.x,y:ev.y,em:ev.s,t:R(gday().ev?"¡Otra vez!":"¡La fiesta!",gday().ev?"לשחק שוב":"האירוע של היום"),act:()=>openEvent()});
   for(let s of spots){ if(s.em){ html+=`<button class="spot evs" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic em">${s.em}</div><span class="lbl alert" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; continue; }
     const need=id==="map"?areaLv(s.go):0; if(need>playerLv()){ html+=`<button class="spot locked" data-lock="${need}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ART.MAPICON[s.ic]}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>🔒 ברמה ${need}</small></span></button>`; continue; }
-    if(id==="map"&&ev&&s.go===ev.room) s={...s,t:R(s.t.es,"🎉 "+ev.he)};
+    if(id==="map"&&ev&&s.id===ev.room) s={...s,t:R(s.t.es,"🎉 "+ev.he)};
     const ic=ART.MAPICON[s.ic]||ART.ITEMS[s.ic]||EXTRA_IC[s.ic]||"";
-    html+=`<button class="spot" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ic}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; }
+    html+=`<button class="spot ${id==="map"?"site":""}" data-spot="${s.id}" style="left:${s.x}%;top:${s.y}%"><div class="ic">${ic}</div><span class="lbl" lang="es">${esc(s.t.es)}<small>${esc(s.t.he)}</small></span></button>`; }
   let npc=R0.npc;
   if(id==="home"&&!npc){ const v=friendVisitor(); if(v) npc={id:v,x:72,y:80,act:()=>openVisit(v,true),visiting:true}; }
   if(npc){ const n=ART.NPCS[npc.id]; html+=`<button class="npc" data-npc="1" data-who="${npc.id}" style="left:${npc.x}%;top:${npc.y}%">${n.draw()}<span class="nm" lang="es">${esc(n.name)}</span></button>`; }
@@ -316,51 +315,56 @@ function enterRoom(id, instant){
   sp.querySelectorAll(".furn[data-fu]").forEach(el=>{ const f=G.furn.find(x=>x.u===el.dataset.fu); if(f) el.classList.add("act"); el.addEventListener("click",e=>{ if(editMode) return; e.stopPropagation(); if(f) tapFurn(f.id,el,true); }); });
   sp.querySelectorAll("[data-fx]").forEach(el=>{ el.classList.add("act"); el.addEventListener("click",e=>{ e.stopPropagation(); tapFurn(el.dataset.fx,el,false); }); });
   sp.querySelectorAll("[data-lock]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); toast(`המקום הזה נפתח ברמה ${b.dataset.lock}. עוד ${Math.max(1,lvNeed(+b.dataset.lock)-lvWords().stable)} מילים שנטמעות`); });
-  sp.querySelectorAll("[data-spot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const s=spots.find(x=>x.id===b.dataset.spot);
+  sp.querySelectorAll("[data-spot]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(editMode) return; const s=spots.find(x=>x.id===b.dataset.spot); if(room==="map") return goSite(s);
     walkTo(s.x, clamp(s.y+6,R0.floor[0],R0.floor[1])); if(s.go) setTimeout(()=>enterRoom(s.go),250); else s.act&&s.act(); });
   const nb=sp.querySelector("[data-npc]"); if(nb) nb.onclick=e=>{ e.stopPropagation(); if(editMode) return; walkTo(npc.x-14, clamp(npc.y+4,R0.floor[0],R0.floor[1])); npc.act(); };
-  applyLight(); petPos=R0.start.slice(); placePet(true); drawPet(); $("emenu").hidden=true; dressEvent(); spawnLife();
+  sp.querySelectorAll("[data-room]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(!editMode) walkHouse(b.dataset.room); });
+  applyLight(); petPos=via?[via.d>0?5:95,clamp(petPos[1],R0.floor[0]+4,R0.floor[1])]:id==="map"?mapStart(from):R0.start.slice(); if(id==="map") wireIsland(); setCam(); placePet(true); drawPet(); renderPlan(); renderMision(); if(via) slideIn(via); $("emenu").hidden=true; dressEvent(); spawnLife();
   if(npc){ const lines=npc.visiting?[[rnd(L.quest.visit),""]]:id.startsWith("visit-")?[[rnd(L.quest.hi),""]]:NPC_LINES[npc.id]; if(lines) setTimeout(()=>npcSay(nb, rnd(lines)), instant?200:450); }
-  if(id==="home"&&!npc) setTimeout(()=>{ if(room==="home") petGreet(); },600);
+  if(id==="home"&&!npc&&!via) setTimeout(()=>{ if(room==="home") petGreet(); },600);
   saveHot();
 }
-function furnEl(f){ return `<div class="spot furn" data-fu="${esc(f.u)}" style="left:${f.x}%;top:${f.y}%"><div class="ic">${itemPic(f.id)}</div></div>`; }
+function furnEl(f){ const he=f.b&&L.casa.base.find(x=>x[0]===f.id)?.[3], z=furnSize(f); return `<div class="spot furn" data-fu="${esc(f.u)}" style="left:${f.x}%;top:${f.y}%"><div class="ic" style="width:${z}px;height:${z}px;${f.fl?"transform:scaleX(-1)":""}">${itemPic(f.id)}</div>${he?`<span class="lbl" lang="es">${esc(L.noun(f.id))}<small>${esc(he)}</small></span>`:""}</div>`; }
 // ---- edit (decorate) mode ----
 function startEdit(){
-  const hk=homeKey(room); if(!hk) return; lifeTok++; actors.forEach(a=>a.el.remove()); actors=[]; editMode=true; renderEditBar();
+  const hk=homeKey(room); if(!hk) return; lifeTok++; actors.forEach(a=>a.el.remove()); actors=[]; editMode=true; standUp(); renderEditBar();
   $("spots").querySelectorAll(".spot:not(.furn)").forEach(b=>b.style.opacity=".35");
   $("pet").style.opacity=".35"; wireDrag();
 }
-function stopEdit(silent){ editMode=false; storeOpen=false; document.body.classList.remove("editing"); $("editbar")?.remove(); $("pet").style.opacity=""; if(!silent) enterRoom(room,true); }
-let storeOpen=false;
+function stopEdit(silent){ editMode=false; storeOpen=false; picked=null; document.body.classList.remove("editing"); $("editbar")?.remove(); $("pet").style.opacity=""; if(!silent) enterRoom(room,true); }
+let storeOpen=false, picked=null;
 function renderEditBar(){
-  $("editbar")?.remove(); const hk=homeKey(room); const store=G.furn.filter(f=>!f.room);
-  document.body.classList.add("editing");
-  const bar=document.createElement("div"); bar.id="editbar";
-  bar.innerHTML=`<div class="row"><b>גררי להזזה · לחיצה מחזירה למחסן</b>${!OUTDOOR.includes(hk)?`<button id="epaint">🎨</button>`:""}<button id="estore">📦 מחסן (${store.length}) ${storeOpen?"▴":"▾"}</button><button class="pri" id="edone">סיימתי</button></div>
+  $("editbar")?.remove(); const hk=homeKey(room), store=G.furn.filter(f=>!f.room), f=picked&&G.furn.find(x=>x.u===picked&&x.room===hk);
+  document.body.classList.add("editing"); $("spots").querySelectorAll(".furn[data-fu]").forEach(el=>el.classList.toggle("sel",!!f&&el.dataset.fu===f.u));
+  const bar=document.createElement("div"); bar.id="editbar"; const rooms=houseRow().filter(k=>k!==hk);
+  bar.innerHTML=f?`<div class="row"><b><span class="es" lang="es">${esc(L.noun(f.id))}</span> · ${esc(L.he(f.id))}</b><button data-fz="-1" aria-label="להקטין">➖</button><button data-fz="1" aria-label="להגדיל">➕</button><button id="eflip" aria-label="להפוך כיוון">↔️</button><button class="pri" id="eok" aria-label="סיימתי עם הרהיט">✓</button></div>
+      <div class="store"><span class="muted" style="align-self:center;flex:none">להעביר ל:</span>${rooms.map(k=>`<button data-mv="${k}"><span style="font-size:20px">${L.casa.ic[k]}</span><span class="es" lang="es">${esc(L.homeRooms[k][0])}</span></button>`).join("")}<button id="eback"><span style="font-size:20px">📦</span><span>מחסן</span></button></div>`
+    :`<div class="row"><b>גררי להזזה · לחיצה פותחת אפשרויות</b>${!OUTDOOR.includes(hk)?`<button id="epaint" aria-label="לצבוע">🎨</button>`:""}<button id="estore">📦 מחסן (${store.length}) ${storeOpen?"▴":"▾"}</button><button class="pri" id="edone">סיימתי</button></div>
     ${storeOpen?`<div class="store">${store.length?store.map(f=>`<button data-put="${esc(f.u)}">${ART.ITEMS[f.id]}<span class="es" lang="es">${esc(L.bare(f.id))}</span></button>`).join(""):`<span class="muted">המחסן ריק. רהיטים קונים בשוק.</span>`}</div>`:""}`;
   $("stage").appendChild(bar);
-  bar.querySelector("#edone").onclick=()=>stopEdit();
-  bar.querySelector("#epaint")?.addEventListener("click",()=>openPaint(hk));
-  bar.querySelector("#estore").onclick=()=>{ storeOpen=!storeOpen; renderEditBar(); };
+  const on=(q,fn)=>bar.querySelector(q)?.addEventListener("click",fn), elOf=()=>$("spots").querySelector(`[data-fu="${CSS.escape(f.u)}"]`);
+  on("#edone",()=>stopEdit()); on("#epaint",()=>openPaint(hk)); on("#estore",()=>{ storeOpen=!storeOpen; renderEditBar(); }); on("#eok",()=>{ picked=null; renderEditBar(); });
+  const gone=(k,msg)=>{ elOf()?.remove(); f.room=k; picked=null; saveG(); renderEditBar(); toast(msg); };
+  on("#eback",()=>gone(null,"עכשיו במחסן: "+L.he(f.id)));
+  const redraw=()=>{ saveG(); const el=elOf(); el.insertAdjacentHTML("afterend",furnEl(f)); el.remove(); wireDrag(); renderEditBar(); };
+  on("#eflip",()=>{ f.fl=f.fl?0:1; redraw(); }); bar.querySelectorAll("[data-fz]").forEach(b=>b.onclick=()=>{ f.sz=clamp((f.sz||0)+(+b.dataset.fz),-2,4); redraw(); });
+  bar.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{ const k=b.dataset.mv; f.y=Math.max(f.y,OUTDOOR.includes(k)?50:f.y); say(deDel(`Llevamos ${L.noun(f.id)} a ${L.homeRooms[k][0]}.`),{who:"pet"}); gone(k,`עכשיו ב${L.homeRooms[k][1].replace(/^ה/,"")}: ${L.he(f.id)}`); });
   bar.querySelectorAll("[data-put]").forEach(b=>b.onclick=()=>{ const f=G.furn.find(x=>x.u===b.dataset.put); f.room=hk; f.x=Math.round(25+Math.random()*50); f.y=Math.round(62+Math.random()*22); saveG(); say(L.noun(f.id)); $("spots").insertAdjacentHTML("beforeend",furnEl(f)); storeOpen=false; renderEditBar(); wireDrag(); });
 }
 function wireDrag(){
-  $("spots").querySelectorAll(".furn[data-fu]").forEach(el=>{ if(el.dataset.w) return; el.dataset.w="1"; el.style.cursor="grab"; el.style.touchAction="none"; el.style.outline="2px dashed #ff8fab"; el.style.borderRadius="12px";
-    let sx,sy,moved=false;
+  $("spots").querySelectorAll(".furn[data-fu]").forEach(el=>{ if(el.dataset.w) return; el.dataset.w="1"; let sx,sy,moved=false;
     el.onpointerdown=e=>{ if(!editMode) return; e.preventDefault(); el.setPointerCapture(e.pointerId); sx=e.clientX; sy=e.clientY; moved=false; };
     el.onpointermove=e=>{ if(!editMode||sx==null) return; if(Math.hypot(e.clientX-sx,e.clientY-sy)>6) moved=true; if(!moved) return;
       const r=$("stage").getBoundingClientRect(); el.style.left=clamp((e.clientX-r.left)/r.width*100,4,96)+"%"; el.style.top=clamp((e.clientY-r.top)/r.height*100,8,94)+"%"; };
     el.onpointerup=e=>{ if(!editMode||sx==null) return; sx=null; const f=G.furn.find(x=>x.u===el.dataset.fu); if(!f) return;
-      if(moved){ f.x=parseFloat(el.style.left); f.y=parseFloat(el.style.top); saveG(); }
-      else { f.room=null; saveG(); el.remove(); renderEditBar(); toast(L.noun(f.id)+" חזר למחסן"); } };
+      if(moved){ f.x=parseFloat(el.style.left); f.y=parseFloat(el.style.top); saveG(); } else { picked=picked===f.u?null:f.u; if(picked) say(L.noun(f.id)); renderEditBar(); } };
   });
 }
 function openRooms(){
   const draw=root=>{ root.innerHTML=`<p class="muted">אפשר להוסיף לבית חדרים חדשים ולסדר בכל אחד רהיטים משלו.</p><button class="pri" id="ramon" style="margin-bottom:8px">🔨 שיפוצים גדולים עם Don Ramón</button><div class="shop">${Object.entries(L.homeRooms).filter(([k,v])=>v[2]!=null||G.house.rooms.includes(k)).map(([k,[es,he,price]])=>{ const own=G.house.rooms.includes(k);
       return `<div class="it choice ${own?"owned":""}"><span class="es" lang="es" style="font-size:18px">${esc(es)}</span><small class="muted">${esc(he)}</small>${own?`<button data-go="${k}">להיכנס</button>`:`<button class="pri" data-buy="${k}" ${G.coins<price?"disabled":""}><span class="price"><i></i>${price}</span></button>`}</div>`; }).join("")}</div>`;
     root.querySelector("#ramon").onclick=()=>{ closeSheet(); openObras(); };
-    root.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const k=b.dataset.go; closeSheet(); enterRoom(k==="sala"?"home":"home-"+k); say(L.homeRooms[k][0]); });
+    root.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const k=b.dataset.go; closeSheet(); walkHouse(k); });
     root.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{ const k=b.dataset.buy, pr=L.homeRooms[k][2]; if(G.coins<pr) return; G.coins-=pr; G.house.rooms.push(k); saveG(); renderHud(); say("¡Qué lindo! "+L.homeRooms[k][0]+" nuevo."); toast("נוסף חדר: "+L.homeRooms[k][1]); draw(root); });
   };
   openSheet("החדרים בבית", "", draw);
@@ -427,19 +431,144 @@ function petGreet(){
   else petBubble(rnd(L.greet),"");
 }
 function placePet(instant){ const el=$("pet"); if(instant){ el.style.transition="none"; } el.style.left=petPos[0]+"%"; el.style.top=petPos[1]+"%"; if(instant){ el.offsetHeight; el.style.transition=""; } }
-function drawPet(){ const p=pet(); if(!p) return; $("pet").querySelector(".flip").innerHTML=ART.pet(p,mood()); }
-function walkTo(x,y,then){
-  const R0=getRoom(room); y=clamp(y,R0.floor[0],R0.floor[1]); x=clamp(x,6,94);
+function drawPet(){ const p=pet(); if(!p) return; $("pet").querySelector(".flip").innerHTML=ART.pet(p,seat?.pose==="colgado"||seat?.pose==="acostado"?"sleepy":mood())+vehicle(); }
+function walkTo(x,y,then,edge){
+  standUp(); if(room==="map") return travel([x*MUNDO.W/100,y*MUNDO.H/100],then);
+  const R0=getRoom(room); y=clamp(y,R0.floor[0],R0.floor[1]); if(!edge) x=clamp(x,6,94);
   const el=$("pet"); const dir = x<petPos[0] ? -1 : 1; el.querySelector(".flip").style.transform=`scaleX(${dir})`;
-  const dist=Math.hypot(x-petPos[0],y-petPos[1]); const t=Math.max(.25,Math.min(1.4,dist/45));
+  const dist=Math.hypot(x-petPos[0],y-petPos[1]); const t=Math.max(.25,Math.min(1.4,dist/45))*(hurry?.6:1);
   el.style.transitionDuration=t+"s"; el.classList.add("walk"); petPos=[x,y]; placePet(false);
   clearTimeout(walkTo.h); walkTo.h=setTimeout(()=>{ el.classList.remove("walk"); then&&then(); }, t*1000+30);
 }
 $("stage").addEventListener("click", e=>{
   if(editMode||e.target.closest("button,.bubble,.furn")||$("view-dict").classList.contains("on")) return;
   $("emenu").hidden=true; lastPet=Date.now(); const pr=$("pet").querySelector(".flip").getBoundingClientRect(); if(pet()&&e.clientX>pr.left&&e.clientX<pr.right&&e.clientY>pr.top&&e.clientY<pr.bottom){ touchPet(); return; }
-  const r=$("stage").getBoundingClientRect(); walkTo((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
+  const r=$("cam").getBoundingClientRect(); walkTo((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
 });
+
+// ================= the house: rooms in a row, you walk through the doors =================
+const SIZE={sofa:112,cama:108,futon:92,sillon:84,banco:92,hamaca:96,mesa:88,silla:68,sillajardin:72,banqueta:58,puf:78,mecedora:82,reposera:108,hamacaparaguaya:150,pileta:176,sombrilla:124,mesajardin:92,mesaratona:88,escritorio:98,juguetes:62,banadera:92,heladera:78,ropero:80};
+const furnSize = f => Math.round((SIZE[f.id]||70)*(1+.15*(f.sz||0)));
+const roomId = k => k==="sala"?"home":"home-"+k;
+const houseRow = () => L.casa.fila.filter(k=>G.house.rooms.includes(k));
+const stairs = (a,b) => a==="altillo"&&b!=="terraza"||b==="altillo"&&a!=="terraza"||a==="terraza"&&b!=="altillo"||b==="terraza"&&a!=="altillo"; // the attic and the roof terrace are upstairs
+let houseTok=0, hurry=false;
+function doorsHTML(k){ const row=houseRow(), i=row.indexOf(k);
+  return [[row[i-1],"l"],[row[i+1],"r"]].filter(x=>x[0]).map(([n,side])=>`<button class="spot doorway ${side}" data-room="${n}" style="top:${OUTDOOR.includes(k)?46:49}%"><div class="ic">${stairs(k,n)?EXTRA_IC.stairs:EXTRA_IC.door}</div><span class="lbl" lang="es">${esc(L.homeRooms[n][0].replace(/^(el|la) /,""))}<small>${esc(L.homeRooms[n][1].replace(/^חדר ה/,""))}</small></span></button>`).join(""); }
+async function walkHouse(k){
+  if(!getRoom(roomId(k))) return; if(!homeKey(room)) return enterRoom(roomId(k)); const tok=++houseTok, row=houseRow(), to=row.indexOf(k); let i=row.indexOf(homeKey(room)); if(i===to) return;
+  hurry=Math.abs(to-i)>1; const d=Math.sign(to-i); say(deDel(`Vamos a ${L.homeRooms[k][0]}.`),{who:"pet"});
+  while(i!==to){ const y=clamp(petPos[1],getRoom(room).floor[0]+6,getRoom(room).floor[1]); await new Promise(r=>walkTo(d>0?97:3,y,r,true)); if(tok!==houseTok) break;
+    const a=row[i], b=row[i+=d]; enterRoom(roomId(b),true,{d,up:stairs(a,b)?-d:0}); await wait(calm()?30:hurry?300:400); if(tok!==houseTok) break; }
+  if(tok===houseTok) walkTo(d>0?30:70,clamp(petPos[1],...getRoom(room).floor)); hurry=false;
+}
+// the room you leave slides away while the next one slides in, like one long house
+function slideOut(via){ $("ghost")?.remove(); if(calm()) return; const g=$("cam").cloneNode(true); g.id="ghost"; g.querySelector("#pet")?.remove(); for(const id of ["bg","spots"]) g.querySelector("#"+id)?.removeAttribute("id"); $("stage").insertBefore(g,$("cam")); }
+function slideIn(via){ const g=$("ghost"), o={duration:hurry?280:380,easing:"ease-in-out"}, at=n=>via.up?`translateY(${-via.up*n}%)`:`translateX(${via.d*n}%)`; if(!g) return; const done=()=>g.remove();
+  $("cam").animate([{transform:at(100)},{transform:"none"}],o); g.animate([{transform:"none"},{transform:at(-100)}],{...o,fill:"forwards"}).onfinish=done; setTimeout(done,700); }
+function renderPlan(){ const el=$("plan"), hk=homeKey(room); el.hidden=!hk; if(!hk) return;
+  el.innerHTML=houseRow().map(k=>`<button data-rm="${k}" ${k===hk?'aria-current="true"':""} aria-label="${esc(L.homeRooms[k][1])}">${L.casa.ic[k]}</button>`).join("")+`<button id="planadd" aria-label="להוסיף חדרים">＋</button>`;
+  el.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>walkHouse(b.dataset.rm)); el.querySelector("#planadd").onclick=()=>openRooms(); const c=el.querySelector("[aria-current]"); if(c) el.scrollLeft=c.offsetLeft-(el.clientWidth-c.offsetWidth)/2; }
+
+// ================= sitting down =================
+let seat=null;
+function sitOn(id,el){ const a=L.asientos[id]; if(!el.isConnected||editMode) return; const c=$("cam"), h=el.querySelector(".ic").offsetHeight, p=$("pet");
+  petPos=[el.offsetLeft/c.clientWidth*100,(el.offsetTop-el.offsetHeight/2+h*(1-a.up))/c.clientHeight*100]; seat={id,el,pose:a.pose||"sit"};
+  p.style.setProperty("--k",(a.k*h/(SIZE[id]||70)).toFixed(3)); p.classList.remove("walk"); p.classList.add("seated",seat.pose); p.style.transitionDuration=".35s"; placePet(false); if(room==="map") p.style.zIndex=zOf(petPos[1])+20; drawPet(); sfx("pop");
+  const l=L.meSiento[id]||L.meSiento.def(L.noun(id)); petBubble(l[0],l[1],4500); say(l[0],{who:"pet"}); if(once("sit",10*MIN)){ bump("s",10); bump("f",5); } }
+function standUp(){ if(!seat) return; const f=getRoom(room).floor; $("pet").classList.remove("seated",seat.pose); seat=null; petPos=[petPos[0],clamp(petPos[1]+aside(4),f[0],f[1])]; drawPet(); }
+
+// ================= the island: a big map, a camera, walking, cycling and sailing =================
+const aside = d => room==="map"?d*.26:d; // distances written for one screen, on a map several screens wide
+const zOf = y => 10+Math.round(y*10);
+const petPx = () => [petPos[0]*MUNDO.W/100,petPos[1]*MUNDO.H/100], pct = ([x,y]) => [x/MUNDO.W*100,y/MUNDO.H*100];
+const rented = k => (G.alq?.[k]||0)>Date.now();
+let trip=null, sail=false, camAt=[0,0];
+const vehicle = () => room!=="map"?"":sail?ART.BOTE:rented("bici")&&!seat?ART.BICI:"";
+function setCam(){ const c=$("cam"), m=room==="map"; c.style.width=m?MUNDO.W+"px":""; c.style.height=m?MUNDO.H+"px":""; c.style.transform=""; $("pet").style.zIndex=m?zOf(petPos[1]):""; if(m) camTo(...petPx(),1); }
+function camSet(x,y){ const s=$("stage"), fit=(v,w,W)=>w>=W?(W-w)/2:clamp(v,0,W-w); camAt=[fit(x,s.clientWidth,MUNDO.W),fit(y,s.clientHeight,MUNDO.H)]; $("cam").style.transform=`translate3d(${-camAt[0].toFixed(1)}px,${-camAt[1].toFixed(1)}px,0)`; }
+function camTo(x,y,k){ const s=$("stage"), fit=(v,w,W)=>w>=W?(W-w)/2:clamp(v,0,W-w), gx=fit(x-s.clientWidth/2,s.clientWidth,MUNDO.W), gy=fit(y-s.clientHeight*.55,s.clientHeight,MUNDO.H); camSet(camAt[0]+(gx-camAt[0])*k,camAt[1]+(gy-camAt[1])*k); return Math.hypot(gx-camAt[0],gy-camAt[1]); }
+addEventListener("resize",()=>{ if(room==="map"&&!trip) camTo(...petPx(),1); });
+function mapStart(from){ const s=from.startsWith("visit-")?"barrio":homeKey(from)?"home":from; if(s==="map") return petPos; sail=s==="faro"; return pct(MUNDO.node[s]||MUNDO.node.home); }
+function stopTravel(){ if(trip){ cancelAnimationFrame(trip.raf); trip=null; $("pet").classList.remove("walk","ride"); } }
+// p is a point in map pixels. The way is made of legs: on land, on water, and a hop in or out of the boat.
+function travel(p,then,site){
+  stopTravel(); standUp(); const M=MUNDO, at=petPx(), legs=[], go=(mode,from,to)=>{ for(const q of M.route(from,to,mode)) legs.push({to:q,mode}); }; let q=[clamp(p[0],30,M.W-30),clamp(p[1],50,M.H-20)];
+  if(M.enIslote(...q)) q=M.node.faro;
+  if(!M.land(...q)&&!M.water(...q)){ let best=null; for(let r=8;r<60&&!best;r+=8) for(let i=0;i<12&&!best;i++){ const t=i*Math.PI/6, c=[q[0]+Math.cos(t)*r,q[1]+Math.sin(t)*r]; if((sail?M.water:M.land)(...c)) best=c; } if(!best) return; q=best; }
+  if(sail){ if(M.water(...q)&&!M.land(...q)) go("water",at,q); else { const l=M.landing(q); if(!l) return; go("water",at,l.boat); legs.push({to:l.shore,mode:"hop",sail:false}); go("land",l.shore,q); } }
+  else if(M.land(...q)) go("land",at,q);
+  else { if(!rented("bote")){ petBubble(...L.isla.agua,6000); say(L.isla.agua[0],{who:"pet"}); return; } go("land",at,M.node.muelle); const b=[735,890]; legs.push({to:b,mode:"hop",sail:true}); go("water",b,q); }
+  let len=0, a=at; for(const l of legs){ len+=M.dist(a,l.to); a=l.to; }
+  trip={legs,then,site,rush:len/6,t:0}; lastPet=Date.now(); trip.raf=requestAnimationFrame(step);
+}
+function step(ts){ const T=trip; if(!T||room!=="map") return; const dt=Math.min(.05,T.t?(ts-T.t)/1000:.016); T.t=ts; const el=$("pet"), l=T.legs[0], [x,y]=petPx();
+  if(l){ const bike=rented("bici")&&!sail, v=Math.max(T.rush,l.mode==="water"?330:l.mode==="hop"?200:bike?430:235)*(calm()?2:1)*dt, d=Math.hypot(l.to[0]-x,l.to[1]-y), k=d<=v?1:v/d, n=[x+(l.to[0]-x)*k,y+(l.to[1]-y)*k];
+    if(Math.abs(l.to[0]-x)>3) el.querySelector(".flip").style.transform=`scaleX(${l.to[0]<x?-1:1})`; el.classList.toggle("ride",bike||sail); el.classList.toggle("walk",!bike&&!sail);
+    petPos=pct(n); placePet(true); el.style.zIndex=zOf(petPos[1]); pickStar(n);
+    if(k===1){ T.legs.shift(); if("sail" in l){ sail=l.sail; drawPet(); sfx("pop"); petBubble(...(sail?L.isla.sube:L.isla.baja),2500); } } }
+  const rest=camTo(...petPx(),Math.min(1,dt*7)); if(!T.legs.length){ if(!T.end){ T.end=1; el.classList.remove("walk","ride"); const f=T.then; T.then=null; if(f){ f(); if(trip!==T) return; } } if(rest<1){ trip=null; return; } }
+  T.raf=requestAnimationFrame(step); }
+// looking around by dragging
+{ let d=null; const st=$("stage");
+  st.addEventListener("pointerdown",e=>{ d=room==="map"&&!e.target.closest("#emo,#emenu,#mapbtn,#mision,.bubble")?{x:e.clientX,y:e.clientY,c:camAt.slice(),on:false}:null; });
+  addEventListener("pointermove",e=>{ if(!d||room!=="map") return; const x=e.clientX-d.x, y=e.clientY-d.y; if(!d.on&&Math.hypot(x,y)<9) return; if(!d.on){ d.on=true; if(trip&&!trip.legs.length) stopTravel(); } if(!trip) camSet(d.c[0]-x,d.c[1]-y); });
+  addEventListener("pointerup",()=>{ if(d?.on){ const stop=e=>{ e.stopPropagation(); e.preventDefault(); }; st.addEventListener("click",stop,{capture:true,once:true}); setTimeout(()=>st.removeEventListener("click",stop,true),60); } d=null; }); addEventListener("pointercancel",()=>{ d=null; }); }
+
+const sitePic = ic => ART.MAPICON[ic]||ART.ITEMS[ic];
+const siteName = id => { if(id==="home") return ["casa","הבית"]; const f=L.isla.fuentes[id]; if(f) return f; const s=L.isla.sitios.find(x=>x[0]===id); return [s[2].replace(/^./,c=>c.toLowerCase()),s[3].replace(/[:(].*/,"").trim()]; };
+function goSite(s){ const again=trip?.site===s.id; sfx("pop"); if(again){ stopTravel(); petPos=pct(MUNDO.node[s.id]); return arrive(s); }
+  if(s.id==="faro"&&!sail&&!rented("bote")){ petBubble(...L.isla.agua,6000); say(L.isla.agua[0],{who:"pet"}); return travel(MUNDO.node.muelle,()=>openAlquiler("bote"),"faro!"); }
+  say(s.t.es+".",{who:"pet"}); travel(MUNDO.node[s.id],()=>arrive(s),s.id); }
+function arrive(s){ if(reach(s.id)) return; if(s.id==="muelle") openAlquiler("bote"); else if(s.id==="bici") openAlquiler("bici"); else enterRoom(s.id); }
+// fountains, benches, signs and today's stars
+const starsToday = () => seeded(MUNDO.estrellas.map((_,i)=>i),"st"+dayKey(Date.now())).slice(0,10);
+function islandHTML(){ const M=MUNDO, at=o=>{ const [x,y]=pct([o.x,o.y]); return `left:${x}%;top:${y}%`; }, got=gday().st||[];
+  return M.fuentes.map(f=>`<button class="spot thing" data-fuente="${f.id}" style="${at(f)}" aria-label="${esc(L.isla.fuentes[f.id][1])}"><div class="ic fnt">${ART.ITEMS.fuente}</div></button>`).join("")+M.bancos.map(b=>`<div class="spot furn thing" data-fx="banco" style="${at(b)}"><div class="ic" style="width:84px;height:84px">${ART.ITEMS.banco}</div></div>`).join("")
+    +M.carteles.map((c,i)=>`<button class="spot thing" data-cartel="${i}" style="${at(c)}" aria-label="שלט"><div class="ic" style="width:64px;height:64px">${ART.MAPICON.cartel}</div></button>`).join("")
+    +starsToday().filter(i=>!got.includes(i)).map(i=>`<span class="estrella" data-star="${i}" style="${at({x:M.estrellas[i][0],y:M.estrellas[i][1]})}">⭐</span>`).join(""); }
+function wireIsland(){ const sp=$("spots"); for(const e of sp.children) if(e.style.top) e.style.zIndex=zOf(parseFloat(e.style.top));
+  sp.querySelectorAll("[data-fuente]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const f=MUNDO.fuentes.find(x=>x.id===b.dataset.fuente); travel([f.x,f.y+52],()=>{ if(!reach(f.id)) wish(b); }); });
+  sp.querySelectorAll("[data-cartel]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const c=MUNDO.carteles[+b.dataset.cartel]; travel([c.x+4,c.y+44],()=>openCartel(c)); }); }
+function wish(el){ if(G.coins<1) return moment("fuente",el); G.coins--; saveG(); renderHud(); sfx("coin"); fly(el,"🪙",2); const l=rnd(L.isla.deseo); petBubble(l[0],l[1],7000); $("pet").querySelector(".bubble")?.classList.add("open"); say(l[0],{who:"pet"}); if(once("wish",30*MIN)) bump("f",10); }
+function pickStar([x,y]){ const d=gday(), got=d.st||(d.st=[]); for(const i of starsToday()){ if(got.includes(i)) continue; const [a,b]=MUNDO.estrellas[i]; if(Math.hypot(a-x,b-y)>48) continue; got.push(i); const el=$("spots").querySelector(`[data-star="${i}"]`); el?.classList.add("got"); setTimeout(()=>el?.remove(),500); sfx("star");
+    const W=focusItems(), w=W.length?W[(got.length-1)%W.length]:null; if(w){ meet(w.id); petBubble(w.es,w.he,5000); $("pet").querySelector(".bubble")?.classList.add("open"); say(w.es,{who:"pet"}); } const all=got.length===10; earn(all?10:1,$("pet")); saveG(); if(all) setTimeout(()=>{ toast("⭐ "+L.isla.estrella[1]+" בונוס 10 מטבעות"); confetti(40); },1200); return; } }
+function nearActor([x,y],me,max=600){ let best=null, bd=max; for(const a of actors){ if(a===me||a.busy||a.kind==="mascota") continue; const d=Math.hypot((a.x-x)*MUNDO.W,(a.y-y)*MUNDO.H)/100; if(d<bd&&MUNDO.clear([a.x*MUNDO.W/100,a.y*MUNDO.H/100],[x*MUNDO.W/100,y*MUNDO.H/100],MUNDO.land)){ bd=d; best=a; } } return best; }
+function islandSpot(me){ const M=MUNDO, near=!me&&actors.length<4, c=me?[me.x*M.W/100,me.y*M.H/100]:near?petPx():null; let last=null;
+  for(let i=0;i<60;i++){ const t=Math.random()*7, r=(near?90:60)+Math.random()*(near?150:220), p=c?[c[0]+Math.cos(t)*r,c[1]+Math.sin(t)*r]:[190+Math.random()*1120,180+Math.random()*1340]; if(!M.land(...p)||c&&!M.clear(c,p,M.land)) continue; last=p; if(Object.values(M.sitios).every(s=>Math.hypot(s[0]-p[0],s[1]-p[1])>62)&&actors.every(a=>a===me||Math.hypot(a.x*M.W/100-p[0],a.y*M.H/100-p[1])>70)) break; }
+  return pct(last||(me?c:M.node.home)); }
+
+// ---- finding the way by Spanish directions ----
+function reach(id){ const m=G.mision; if(!m||m.s[m.i]!==id) return false; m.i++; sfx("star"); act($("pet"),"jump"); const X=L.isla.mision;
+  if(m.i>=m.s.length){ G.mision=null; const d=gday(); d.mis=(d.mis||0)+1; saveG(); confetti(50); earn(d.mis<=3?8:2,$("pet")); bump("f",12); petBubble(...X.fin,5000); say(X.fin[0],{who:"pet"}); } else { saveG(); petBubble(...X.ok,3500); say(X.ok[0],{who:"pet"}); }
+  renderMision(); return true; }
+function newMision(){ const at=petPx(), ids=L.isla.sitios.map(x=>x[0]).filter(id=>areaLv(id)<=playerLv()&&(id!=="faro"||rented("bote"))).concat(Object.keys(L.isla.fuentes)), pos=id=>MUNDO.node[id]||(f=>[f.x,f.y])(MUNDO.fuentes.find(f=>f.id===id));
+  G.mision={s:shuffle(ids.filter(id=>MUNDO.dist(pos(id),at)>120)).slice(0,Math.random()<.5?2:3),i:0}; saveG(); renderMision(); hearMision(); }
+const misionText = () => { const n=G.mision.s.map(siteName); return [deDel(L.isla.mision.es(n.map(x=>x[0]))),L.isla.mision.he(n.map(x=>x[1]))]; };
+const hearMision = () => G.mision&&say(misionText()[0],{who:"pet"});
+let misOpen=0;
+function renderMision(){ const el=$("mision"), m=G.mision; el.hidden=room!=="map"||!m; if(el.hidden){ misOpen=0; return; } const [es,he]=misionText();
+  el.innerHTML=`<span>🧭 ${m.i}/${m.s.length}</span><button class="icon" id="mhear" aria-label="להשמיע">${SPK}</button><div>${misOpen?`<div class="es" lang="es" dir="ltr">${esc(es)}</div>${misOpen>1?`<small>${esc(he)}</small>`:""}`:"לאן ללכת? הקשיבי"}</div>${misOpen<2?`<button id="mtxt">${misOpen?"תרגום":"טקסט"}</button>`:""}<button id="mno" class="ghost" aria-label="לבטל">✕</button>`;
+  el.querySelector("#mhear").onclick=hearMision; el.querySelector("#mtxt")?.addEventListener("click",()=>{ misOpen++; renderMision(); }); el.querySelector("#mno").onclick=()=>{ G.mision=null; saveG(); renderMision(); }; }
+function openCartel(c){ const D=L.isla.dir, H=L.isla.dirHe, list=L.isla.sitios.map(([id,ic])=>{ const [x,y]=MUNDO.sitios[id], dx=x-c.x, dy=y-c.y, k=[]; if(Math.abs(dy)>Math.abs(dx)*.4) k.push(dy>0?"d":"u"); if(Math.abs(dx)>Math.abs(dy)*.4) k.push(dx>0?"r":"l"); return {id,ic,d:Math.hypot(dx,dy),es:k.map(z=>D[z]).join(" y "),he:k.map(z=>H[z]).join(" ו")}; }).filter(x=>x.id!=="faro"&&areaLv(x.id)<=playerLv()).sort((a,b)=>a.d-b.d).slice(0,6);
+  openSheet("השלט",`${sayBlock(petMini(),...L.isla.cartel,false)}<div class="col" style="margin-top:12px">${list.map(x=>{ const [es,he]=siteName(x.id); return `<button class="choice wide" data-cs="${x.id}" style="display:flex;flex-direction:row;gap:10px;align-items:center"><span style="width:44px;flex:none">${sitePic(x.ic)}</span><span style="flex:1"><span class="es" lang="es" dir="ltr" style="display:block">${esc(es==="casa"?"Casa":cap(es))}: ${esc(x.es)}</span><small class="muted">${esc(he)}: ${esc(x.he)}</small></span></button>`; }).join("")}</div><button class="pri big" id="cmis">🧭 משימת ניווט: שומעים לאן ללכת</button>`,
+  root=>{ wireSay(root,L.isla.cartel[0]); if(S.settings.autoplay) say(L.isla.cartel[0],{who:"pet"}); root.querySelectorAll("[data-cs]").forEach((b,i)=>b.onclick=()=>say(b.querySelector(".es").textContent+".",{who:"pet"})); root.querySelector("#cmis").onclick=()=>{ closeSheet(); newMision(); }; }); }
+function openMapa(){ const st=k=>rented(k)?" · שלך עד "+new Date(G.alq[k]).toTimeString().slice(0,5):"";
+  openSheet("כל המקומות באי",`<p class="muted">לחיצה מביאה ישר לשם. אפשר גם ללכת ברגל: לוחצים על כל נקודה באי, וגוררים כדי להסתכל מסביב.</p><div class="choices" style="grid-template-columns:repeat(auto-fill,minmax(104px,1fr))">${L.isla.sitios.map(([id,ic,es,he])=>{ const n=areaLv(id), lock=n>playerLv(); return `<button class="choice" data-go="${id}" ${lock?"disabled":""}>${sitePic(ic)}<span class="es" lang="es" style="font-size:14px;line-height:1.15">${esc(es)}</span><small class="muted">${lock?"🔒 ברמה "+n:esc(he.replace(/:.*/,""))+(id==="bici"?st("bici"):id==="muelle"?st("bote"):"")}</small></button>`; }).join("")}</div>`,
+  root=>root.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const id=b.dataset.go; if(id==="faro"&&!rented("bote")){ toast("למגדלור מגיעים רק בסירה. שוכרים אותה במזח"); return; } closeSheet(); if(!ROOMS_OUT.has(id)) return enterRoom(id); stopTravel(); sail=false; petPos=pct(MUNDO.node[id]); setCam(); placePet(true); drawPet(); openAlquiler(id==="bici"?"bici":"bote"); })); }
+$("mapbtn").onclick=e=>{ e.stopPropagation(); openMapa(); };
+
+// ---- renting a bike or a boat: a short talk in Spanish ----
+function openAlquiler(k){ const A=L.alquiler, X=A[k], who=ART.NPCS[X.npc].draw(), V={who:X.npc}, q=rnd(X.q);
+  const talk=(root,l,html)=>{ root.innerHTML=sayBlock(who,l[0],l[1],false)+html; wireSay(root,l[0]); say(l[0],V); };
+  const have=root=>{ talk(root,X.ya,`<p class="muted">שלך עד ${new Date(G.alq[k]).toTimeString().slice(0,5)}.</p><button class="pri big" id="amis">🧭 טיול ניווט: שומעים בספרדית לאן ללכת</button>${k==="bote"?`<button class="big" id="afaro">⛵ לשוט למגדלור</button>`:""}<button class="big" id="aok">לצאת לסיבוב</button>`);
+    root.querySelector("#amis").onclick=()=>{ closeSheet(); newMision(); }; root.querySelector("#aok").onclick=closeSheet; root.querySelector("#afaro")?.addEventListener("click",()=>{ closeSheet(); goSite(getRoom("map").spots.find(s=>s.id==="faro")); }); };
+  const ask=root=>{ const o=shuffle(q.o.map((t,i)=>({t,ok:!i}))); talk(root,q.q,`<h3>מה עונים?</h3><div class="col">${o.map((x,i)=>`<button class="choice wide" data-ao="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(x.t)}</span></button>`).join("")}</div>`);
+    root.querySelectorAll("[data-ao]").forEach(b=>b.onclick=()=>{ const x=o[+b.dataset.ao]; if(!x.ok){ b.classList.add("wrongx"); say(x.t); toast("זה לא מתאים לשאלה. נסי תשובה אחרת"); return; } b.classList.add("right"); sfx("star"); say(x.t,{who:"pet"}); setTimeout(()=>root.contains(b)&&time(root),1500); }); };
+  const time=root=>{ talk(root,A.cuanto,`<div class="col" style="margin-top:12px">${A.tiempo.map(([es,he,pr],i)=>`<button class="choice wide" data-at="${i}" ${G.coins<pr?"disabled":""} style="display:flex;flex-direction:row;justify-content:space-between;align-items:center"><span><span class="es" lang="es" style="font-size:19px">${esc(es)}</span> <small class="muted">${esc(he)}</small></span><span class="price"><i></i>${pr}</span></button>`).join("")}</div>${G.coins<A.tiempo[0][2]?`<p class="muted">חסרות לך מטבעות. כמה כרטיסים בבית התה, וחוזרים.</p>`:""}`);
+    root.querySelectorAll("[data-at]").forEach(b=>b.onclick=()=>{ const [es,he,pr,h]=A.tiempo[+b.dataset.at]; G.coins-=pr; (G.alq=G.alq||{})[k]=Date.now()+h*HOUR; saveG(); renderHud(); sfx("coin"); drawPet(); talk(root,[`Son ${L.numM(pr)} pesos, por ${es}. ${X.fin[0]}`,`${pr} פסו, ל${he}. ${X.fin[1]}`],`<button class="pri big" id="agot">יאללה!</button>`); root.querySelector("#agot").onclick=()=>have(root); }); };
+  openSheet(X.he,"",root=>rented(k)?have(root):ask(root)); }
+
 
 // ================= sheet =================
 let onClose=null;
@@ -554,7 +683,7 @@ const PRICES={telescopio:300,dosel:350,karaoke:450,piano:500,onsen:700,monio:20,
   onigiri:6,mochi:6,helado:8,frutilla:4,durazno:4,galletitas:5,te:3,jugo:3,torta:10,alfajor:6,empanada:7,dulcedeleche:8,ramen:9};
 Object.assign(PRICES,MK.prices);
 const FURN_BY_ROOM={living:["sofa","sillon","tele","tocadiscos","guitarra","lamparapie","lampara","alfombra","almohadon","cuadro","reloj","estante","pecera","florero","planta","cucu","calendario","globoterraqueo","bombo"],
-  cocina:["heladera","hornalla","horno","licuadora","cafetera","mesa","pava","mate","kotatsu"], dormitorio:["futon","ropero","mesita","espejo","biombo","peluche","linterna"], bano:["banadera","toalla","espejo"], jardin:["parrilla","hamaca","fuente","maceta","banco","cerezo","farol","bonsai"], especial:["telescopio","dosel","karaoke","piano","bandoneon","onsen"]};
+  cocina:["heladera","hornalla","horno","licuadora","cafetera","mesa","pava","mate","kotatsu"], dormitorio:["cama","futon","ropero","mesita","espejo","biombo","peluche","juguetes","linterna"], bano:["banadera","toalla","espejo"], sentarse:["silla","banqueta","puf","mecedora","sillajardin","reposera","hamacaparaguaya"], mesas:["mesaratona","escritorio","mesajardin"], jardin:["pileta","sombrilla","parrilla","hamaca","fuente","maceta","banco","cerezo","farol","bonsai"], especial:["telescopio","dosel","karaoke","piano","bandoneon","onsen"]};
 const FURN=[...new Set(Object.values(FURN_BY_ROOM).flat())];
 const tintName = (id,t) => { const c=L.colors[t]; if(!c) return L.noun(id); const n=L.noun(id); return n+" "+(/^la /.test(n)?c[1]:c[0]); };
 function openCloset(){
@@ -574,7 +703,7 @@ function openCloset(){
     root.querySelector("#toshop").onclick=()=>{ onClose=null; closeSheet(); enterRoom("market"); openShop(null,"ropa"); };
     root.querySelector("#edit").onclick=()=>{ closeSheet(); openCreator(false); };
   };
-  openSheet("הארון", "", draw, ()=>enterRoom("home",true));
+  openSheet("הארון", "", draw, ()=>enterRoom(room,true));
 }
 
 // ================= shop =================
@@ -582,7 +711,7 @@ function openCloset(){
 function ofertas(){ const k=dayKey(Date.now()); if(ofertas.k!==k){ ofertas.k=k; const all=Object.keys(PRICES).filter(x=>PRICES[x]>=20&&(slotOf(x)||FURN.includes(x))&&!G.own.includes(x)); ofertas.v=seeded(all,"oferta"+k).slice(0,3).concat(seeded(MEALS,"menu"+k).slice(0,1)); } return ofertas.v; }
 const priceOf = id => ofertas().includes(id) ? Math.ceil(PRICES[id]*.7) : PRICES[id];
 function openShop(back,tab0,sub0){
-  const HOUSE={living:["","סלון"],cocina:["","מטבח"],dormitorio:["","חדר שינה"],bano:["","אמבטיה"],jardin:["","גינה"],especial:["","✨ מיוחדים"]};
+  const HOUSE={living:["","סלון"],cocina:["","מטבח"],dormitorio:["","חדר שינה"],bano:["","אמבטיה"],sentarse:["","🪑 לשבת ולנוח"],mesas:["","שולחנות"],jardin:["","גינה ובריכה"],especial:["","✨ מיוחדים"]};
   const obj=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,[v.he,v.ids]]));
   const T={ comida:["🍡 חטיפים",obj(MK.food)], platos:["🍽 ארוחות",{all:["",MEALS]}], cocinar:["🥕 לבישול",obj(MK.ing)],
     ropa:["👗 בגדים",Object.fromEntries(Object.keys(WEAR).map(s=>[s,[MK.slots[s][1],WEAR[s].filter(x=>PRICES[x])]]))], casa:["🛋 לבית",Object.fromEntries(Object.entries(FURN_BY_ROOM).map(([k,v])=>[k,[HOUSE[k][1],v]]))] };
@@ -610,7 +739,7 @@ function openShop(back,tab0,sub0){
     root.querySelectorAll("[data-of]").forEach(b=>b.onclick=()=>{ const id=b.dataset.of; for(const t in T) for(const u in T[t][1]) if(T[t][1][u][1].includes(id)){ tab=t; sub=u; } browse=true; line=[`¡Hoy ${L.noun(id)} está de oferta!`.replace(/(los|las) (.*) está/,"$1 $2 están"),L.he(id)+": היום במבצע!"]; draw(root); say(line[0],{who:"neko"}); root.querySelector(`.it.of [data-hear="${id}"]`)?.scrollIntoView({block:"center"}); });
     root.querySelectorAll("[data-hear]").forEach(b=>b.onclick=()=>{ const id=b.dataset.hear; say(L.noun(id),{who:"neko"}); b.parentElement.querySelector("[data-he]").hidden=false; meet(wordFor(L.noun(id))?.id||""); });
     root.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{ const id=b.dataset.buy, pr=priceOf(id), cl=slotOf(id); if(G.coins<pr) return;
-      G.coins-=pr; if(cl) G.own.push(id); else if(FURN.includes(id)) G.furn.push({u:id+Date.now().toString(36),id,room:null,x:50,y:70}); else G.fridge[id]=(G.fridge[id]||0)+(MK.pack[id]||1);
+      G.coins-=pr; if(cl) G.own.push(id); else if(FURN.includes(id)) G.furn.push({u:id+Date.now().toString(36)+G.furn.length,id,room:null,x:50,y:70}); else G.fridge[id]=(G.fridge[id]||0)+(MK.pack[id]||1);
       sfx("coin"); saveG(); renderHud(); meet(wordFor(L.noun(id))?.id||""); line=[`Acá tenés ${L.noun(id)}. Son ${L.numM?L.numM(pr):pr} pesos. ¡Gracias!`,`הנה ${L.he(id)}. ${pr} פסו. תודה!`];
       const y=$("sh-body").scrollTop; draw(root); $("sh-body").scrollTop=back&&id===back.food?0:y; say(line[0],{who:"neko"});
       toast("נקנה! "+(cl?"אפשר ללבוש מהארון בבית.":FURN.includes(id)?"במחסן. בבית לוחצים על decorar כדי לשים אותו.":tab==="cocinar"?"זה מחכה במטבח.":"זה במקרר בבית.")); });
@@ -1496,7 +1625,7 @@ function openFocus(){
 
 // ================= garden =================
 const OUTDOOR=["jardin","terraza","quincho"];
-const PLOTS=[[24,64],[50,64],[76,64],[37,82],[63,82]];
+const PLOTS=[[11,85],[30.5,85],[50,85],[69.5,85],[89,85]];
 function garden(){ G.garden=G.garden||{plots:PLOTS.map(()=>({}))}; while(G.garden.plots.length<PLOTS.length) G.garden.plots.push({}); return G.garden; }
 function plotState(p){ const GD=L.garden, now=Date.now(); if(!p.c) return "empty"; const C=GD.crops[p.c]; const ripeAt=p.t0+C.grow*HOUR;
   if(now<ripeAt){ if(now-(p.lw||p.t0)>GD.dry*HOUR) return "dead"; if(p.weeds) return "weeds"; if(now-(p.lw||p.t0)>GD.thirsty*HOUR) return "thirsty"; return "growing"; }
@@ -1536,8 +1665,8 @@ function openPlot(i){
 // ================= functional furniture =================
 // Everything in the rooms answers a tap, at home, at friends' houses and in the club.
 const FURN_ACT={bola:"party",tele:"tv",estante:"books",tocadiscos:"music",guitarra:"guitar",bandoneon:"bandoneon",piano:"piano",bombo:"bombo",karaoke:"karaoke",telescopio:"stars",cama:"sleep",futon:"sleep",dosel:"sleep",heladera:"food",hornalla:"cook",horno:"cook",banadera:"wash",onsen:"wash",pecera:"fish",mesa:"host",kotatsu:"host",parrilla:"host",
-  reloj:"clock",cucu:"clock",calendario:"calendar",globoterraqueo:"globe",cuadro:"picture",espejo:"mirror",ropero:"closet",lampara:"light",lamparapie:"light",linterna:"light",farol:"light"};
-const MINE_ONLY=new Set(["host","cook","sleep","food","wash","closet","party"]);
+  reloj:"clock",cucu:"clock",calendario:"calendar",globoterraqueo:"globe",cuadro:"picture",espejo:"mirror",ropero:"closet",lampara:"light",lamparapie:"light",linterna:"light",farol:"light",juguetes:"play",mesajardin:"host",escritorio:"games"};
+const MINE_ONLY=new Set(["host","cook","sleep","food","wash","closet","party","play"]);
 const once=(key,ms)=>{ G.fun=G.fun||{}; const t=G.fun[key]||0; if(Date.now()-t<ms) return false; G.fun[key]=Date.now(); saveG(); return true; };
 const itemPic = id => { if(id!=="reloj") return ART.ITEMS[id]||""; const d=new Date(); return `<span class="clk">${ART.clock(d.getHours(),d.getMinutes())}</span>`; };
 function fly(el,e,n=3){ for(let i=0;i<n;i++){ const s=document.createElement("span"); s.className="emo"; s.textContent=e; s.style.left=(20+Math.random()*60)+"%"; s.style.animationDelay=i*.18+"s"; el.appendChild(s); setTimeout(()=>s.remove(),2300); } }
@@ -1545,12 +1674,13 @@ function tapFurn(id,el,mine){
   sfx("pop"); lastPet=Date.now(); el.classList.remove("boing"); void el.offsetWidth; el.classList.add("boing");
   if(el.dataset.call){ delete el.dataset.call; el.querySelector(".bubble")?.remove(); const d=gday(); d.calls=(d.calls||0)+1; if(d.calls<=8) earn(2,el); }
   meet(wordFor(L.noun(id))?.id||"");
+  if(L.asientos[id]) return seat?.el===el?moment(id,el):walkTo(parseFloat(el.style.left),parseFloat(el.style.top)+aside(6),()=>sitOn(id,el));
   const x=parseFloat(el.style.left), y=parseFloat(el.style.top), R0=getRoom(room); walkTo(clamp(x+(x>50?-14:14),8,92),clamp(y+12,...R0.floor));
   const a=FURN_ACT[id]; if(a==="light") return tapLight(el); if(a&&(mine||!MINE_ONLY.has(a))) return setTimeout(()=>furnAct(id,el,mine),260);
   moment(id,el);
 }
 function furnAct(id,el,mine){ const a=FURN_ACT[id];
-  ({party:homeParty,tv:()=>openListen("tv"),books:openStories,music:openVinyl,guitar:()=>openGuitar("guitarra"),bandoneon:()=>openGuitar("bandoneon"),piano:openPiano,bombo:openBombo,karaoke:()=>openSongs(true),stars:openStars,sleep:()=>care("sleep"),food:()=>care("food"),wash:()=>care("wash"),cook:()=>openCook(id),
+  ({party:homeParty,tv:()=>openListen("tv"),books:openStories,music:openVinyl,guitar:()=>openGuitar("guitarra"),bandoneon:()=>openGuitar("bandoneon"),piano:openPiano,bombo:openBombo,karaoke:()=>openSongs(true),stars:openStars,games:()=>openJuegos(),play:()=>care("play"),sleep:()=>care("sleep"),food:()=>care("food"),wash:()=>care("wash"),cook:()=>openCook(id),
     host:()=>G.hostDay===dayKey(Date.now())?moment(id,el):openHost(),clock:openClock,calendar:openCalendar,globe:openGlobe,picture:openPicture,mirror:openMirror,closet:openCloset,fish:openPeces}[a])(); }
 // a line, and every second tap a quick question
 function moment(id,el){
@@ -1561,7 +1691,7 @@ function moment(id,el){
   setTimeout(()=>quiz(cap2(L.he(id)),{who:petMini(),voice:"pet",n:1,key:"obj_"+id,coins:2,make:()=>({es:o.q.q[0],he:o.q.q[1],opts:o.q.o.map((t,i)=>({t,ok:!i})),after:o.q.r})}),300);
 }
 const mineWho=()=>({who:"pet"}), cap=s=>s.replace(/^./,c=>c.toUpperCase()), cap2=s=>s.replace(/\s*\(.*\)/,"");
-function applyLight(){ $("oscuro")?.remove(); if(!G.off?.[room]) return; const d=document.createElement("div"); d.id="oscuro"; $("stage").insertBefore(d,$("spots")); }
+function applyLight(){ $("oscuro")?.remove(); if(!G.off?.[room]) return; const d=document.createElement("div"); d.id="oscuro"; $("spots").before(d); }
 function tapLight(el){ G.off=G.off||{}; const off=!G.off[room]; if(off) G.off[room]=1; else delete G.off[room]; applyLight(); saveG(); const l=L.luz[off?"off":"on"]; petBubble(l[0],l[1],4500); say(l[0],{who:"pet"}); fly(el,off?"🌙":"💡",2); for(const w of [off?"apagar":"prender","la luz"]) meet(wordFor(w)?.id||""); if(once("luz",30*MIN)) bump("f",4); }
 // now and then something in the room calls you
 let nextCall=Date.now()+14e3;
@@ -1574,7 +1704,7 @@ function quiz(title,o){ openSheet(title,"",root=>quizIn(root,o),()=>{ o.close?.(
 function quizIn(root,o){
   const N=o.n||4; let i=0, good=0;
   const ask=()=>{ if(!root.isConnected) return; const q=o.make(i), opts=q.keep?q.opts:shuffle(q.opts); let miss=0; const hide=q.listen&&canSpeak();
-    root.innerHTML=`${o.top||""}${N>1?`<div class="progress"><i style="width:${100*i/N}%"></i></div>`:""}${sayBlock(q.who||o.who||petMini(),q.es,q.he,hide)}${q.pic||""}<div class="${q.grid?"choices":"col"}" style="margin-top:12px">${opts.map((x,j)=>`<button class="choice ${q.grid?"":"wide"}" data-q="${j}">${x.pic||""}<span ${x.he?"":'class="es" lang="es" dir="ltr"'} style="font-size:${q.grid?17:18}px">${esc(x.t)}</span></button>`).join("")}</div><div id="qres"></div>`;
+    root.innerHTML=`${o.top||""}${N>1?`<div class="progress"><i style="width:${100*i/N}%"></i></div>`:""}${sayBlock(q.who||o.who||petMini(),q.es,q.he,hide)}${q.pic||""}<div class="${q.grid?"choices":"col"}" style="margin-top:12px${q.grid&&opts.length===4?";grid-template-columns:1fr 1fr":""}">${opts.map((x,j)=>`<button class="choice ${q.grid?"":"wide"}" data-q="${j}">${x.pic||""}<span ${x.he?"":'class="es" lang="es" dir="ltr"'} style="font-size:${q.grid?17:18}px">${esc(x.t)}</span></button>`).join("")}</div><div id="qres"></div>`;
     const V={who:q.voice||o.voice||"pet"}; wireSay(root,q.es); q.wire?.(root); o.wire?.(root); if(q.play) q.play(); else if(S.settings.autoplay||hide) say(q.es,V);
     root.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ const x=opts[+b.dataset.q]; if(!x.ok){ miss++; b.classList.add("wrongx"); b.disabled=true; sfx("pop"); if(x.why) toast(x.why); else if(!x.he) say(x.t,V); if(miss>1) root.querySelector(".say [data-tr]")?.click(); return; }
       root.querySelectorAll("[data-q]").forEach(z=>z.disabled=true); b.classList.add("right"); if(!miss) good++; sfx("star"); const a=q.after; say((x.he?"":x.t.replace(/([^.!?])$/,"$1."))+(a?" "+a[0]:"")||x.t,V);
@@ -1927,7 +2057,7 @@ function confetti(n,host){ if(calm()) return; const c=["#ff8fab","#ffd23f","#9dd
 function fireworks(){ sfx("boom"); if(calm()) return; for(let b=0;b<5;b++) setTimeout(()=>{ const f=document.createElement("div"); f.className="fw"; f.style.left=(15+Math.random()*70)+"%"; f.style.top=(12+Math.random()*34)+"%"; const h=Math.round(Math.random()*360);
   f.innerHTML=Array.from({length:18},(_,i)=>`<i style="--a:${i*20}deg;background:hsl(${h+i%3*24} 95% 65%)"></i>`).join(""); $("stage").appendChild(f); sfx("boom"); setTimeout(()=>f.remove(),1500); },b*520); }
 const partyOpen = () => !!$("lvup");
-function closeLevelUp(){ $("lvup")?.remove(); stopSpeak(); const st=lvState(); st.seen=Math.min(st.lv,st.seen+1); saveG(); renderLvBar(); if(st.seen<st.lv) setTimeout(showLevelUp,300); else if(room==="map"||room==="home") enterRoom(room,true); }
+function closeLevelUp(){ $("lvup")?.remove(); stopSpeak(); const st=lvState(); st.seen=Math.min(st.lv,st.seen+1); saveG(); renderLvBar(); if(st.seen<st.lv) setTimeout(showLevelUp,300); else if(room==="map"||homeKey(room)) enterRoom(room,true); }
 function showLevelUp(){
   if(partyOpen()) return; const lv=lvState().seen+1, i=lvInfo(lv); stopSpeak(); clearTimeout(autoT);
   const o=document.createElement("div"); o.id="lvup"; o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true");
@@ -2005,6 +2135,7 @@ function openLevels(){
 const seedOf = s => { let h=2166136261; for(const c of s){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; };
 function seeded(a,s){ let x=seedOf(s)||1; const r=()=>{ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; return x/4294967296; }; a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 for(const l of Object.values(LANGS)) for(const i of (l.islanders||[])){ i.svg=ART.pet(i.look,"happy"); VP["i:"+i.n]={p:i.p,r:i.r,v:i.p>1.1?"airy":"buttery"}; }
+Object.assign(VP,{pancho:{v:"glassy",p:1.15,r:1.05},olga:{v:"rounded",p:1.05,r:.95},gigi:{v:"airy",p:1.35,r:1},nelly:{v:"rounded",p:1.1,r:.95},zoe:{v:"glassy",p:1.25,r:1.05},farero:{v:"buttery",p:.7,r:.88}});
 VP.coco={v:"buttery",p:.75,r:.9}; VP.quique={v:"glassy",p:1.2,r:1.1};
 const RING=`<svg class="ring" viewBox="0 0 120 40"><ellipse cx="60" cy="20" rx="54" ry="16" fill="#ff8fab"/><path d="M14 11 l14 -5 l6 9 l-16 6z M60 4 h16 l-2 9 h-14z M106 11 l6 8 l-14 9 l-8 -7z M30 34 l10 -8 l14 2 l-4 8z M76 36 l-4 -8 l14 -2 l8 6z" fill="#fff"/><ellipse cx="60" cy="16" rx="34" ry="7" fill="#e0587e"/></svg>`;
 let actors=[], lifeTok=0, talking=false, lastTalk=0, lastPet=Date.now(), lifeRoom=null;
@@ -2013,32 +2144,31 @@ const pause = async (ms,tok) => { await wait(ms); while(tok===lifeTok&&lifePause
 const eventToday = () => { const E=L.events; return E?E[Math.floor(dayStart(Date.now())/DAY)%E.length]:null; };
 function castFor(id){
   if(!L.islanders||id.startsWith("visit-")) return [];
-  if(id==="home") return ["churro","pelusa"].filter(hasMascota).map(m=>({key:m,kind:"mascota",name:m==="churro"?"Churro":"Pelusa",svg:ART.mascota(m)}));
-  if(id.startsWith("home-")) return [];
+  if(homeKey(id)) return ["churro","pelusa"].filter(hasMascota).map(m=>({key:m,kind:"mascota",name:m==="churro"?"Churro":"Pelusa",svg:ART.mascota(m)}));
   const slot=dayKey(Date.now())+id+Math.floor(Date.now()/(2*HOUR)), host=ROOMS[id]?.npc?.id, ev=eventToday(), fest=ev&&ev.room===id;
-  const ppl=seeded(L.islanders,slot).slice(0,fest?4:id==="map"?3:2).map(i=>({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg}));
-  const res=id==="barrio"?[]:seeded(Object.keys(L.people).filter(n=>n!==host),slot+"r").slice(0,1).map(n=>({key:n,kind:"res",name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()}));
+  const ppl=seeded(L.islanders,slot).slice(0,fest?4:id==="map"?9:2).map(i=>({key:"i:"+i.n,kind:"isl",name:i.n,svg:i.svg}));
+  const res=id==="barrio"?[]:seeded(Object.keys(L.people).filter(n=>n!==host),slot+"r").slice(0,id==="map"?3:1).map(n=>({key:n,kind:"res",name:ART.NPCS[n].name.replace(" la kitsune",""),svg:ART.NPCS[n].draw()}));
   return ppl.concat(res);
 }
 function busySpots(){ const R0=getRoom(room); const b=[petPos.slice(),...(R0?.spots||[]).map(s=>[s.x,s.y+5])]; if(R0?.npc) b.push([R0.npc.x,R0.npc.y]); $("spots").querySelectorAll("[data-spot]").forEach(e=>b.push([parseFloat(e.style.left),parseFloat(e.style.top)+5])); return b; }
-function freeSpot(me){ const R0=getRoom(room), bs=busySpots().concat(actors.filter(a=>a!==me).map(a=>[a.x,a.y])); let best=null, bd=-1;
+function freeSpot(me){ if(room==="map") return islandSpot(me); const R0=getRoom(room), bs=busySpots().concat(actors.filter(a=>a!==me).map(a=>[a.x,a.y])); let best=null, bd=-1;
   for(let i=0;i<14;i++){ const x=10+Math.random()*80, y=clamp(R0.floor[0]+Math.random()*(R0.floor[1]-R0.floor[0]),room==="map"?24:0,94); const d=Math.min(99,...bs.map(([a,b])=>Math.hypot(a-x,(b-y)*1.5))); if(d>bd){ bd=d; best=[x,y]; } if(d>22) break; } return best; }
-function addActor(c,x,y){ const el=document.createElement("button"); el.className="npc amb"+(room==="map"?" sm":"")+(c.kind==="mascota"?" pt":"")+(room==="pond"?" swim":""); el.dataset.who=c.key; el.style.left=x+"%"; el.style.top=y+"%"; el.innerHTML=`<span class="in">${c.svg}${room==="pond"?RING:""}</span><span class="nm" lang="es">${esc(c.name)}</span>`; $("spots").appendChild(el);
+function addActor(c,x,y){ const el=document.createElement("button"); el.className="npc amb"+(c.kind==="mascota"?" pt":"")+(room==="pond"?" swim":""); el.dataset.who=c.key; el.style.left=x+"%"; el.style.top=y+"%"; el.innerHTML=`<span class="in">${c.svg}${room==="pond"?RING:""}</span><span class="nm" lang="es">${esc(c.name)}</span>`; $("spots").appendChild(el);
   const a={...c,x,y,el,busy:false}; actors.push(a); el.onclick=e=>{ e.stopPropagation(); if(editMode) return; tapActor(a); }; return a; }
-function go(a,x,y){ const d=Math.hypot(x-a.x,y-a.y), t=Math.max(.5,d/(a.kind==="mascota"?26:17)); a.el.style.transition=`left ${t}s linear,top ${t}s linear`; a.el.classList.add("walk"); a.el.querySelector(".in").style.transform=x>a.x&&a.key==="churro"?"scaleX(-1)":""; a.x=x; a.y=y; a.el.style.left=x+"%"; a.el.style.top=y+"%"; clearTimeout(a.h); a.h=setTimeout(()=>a.el.classList.remove("walk"),t*1000); return t*1000; }
+function go(a,x,y){ const m=room==="map", d=m?Math.hypot((x-a.x)*MUNDO.W,(y-a.y)*MUNDO.H)/100:Math.hypot(x-a.x,y-a.y), t=Math.max(.5,d/(m?70:a.kind==="mascota"?26:17)); if(m) a.el.style.zIndex=zOf(y); a.el.style.transition=`left ${t}s linear,top ${t}s linear`; a.el.classList.add("walk"); a.el.querySelector(".in").style.transform=x>a.x&&a.key==="churro"?"scaleX(-1)":""; a.x=x; a.y=y; a.el.style.left=x+"%"; a.el.style.top=y+"%"; clearTimeout(a.h); a.h=setTimeout(()=>a.el.classList.remove("walk"),t*1000); return t*1000; }
 function pop(a,em){ const s=document.createElement("span"); s.className="emo"; s.textContent=em; a.el.appendChild(s); setTimeout(()=>s.remove(),1900); }
 function act(el,cls,ms){ const t=el.querySelector(".in")||el.querySelector(".flip")||el; t.classList.remove("a-wave","a-jump","a-dance","a-tango"); void t.offsetWidth; t.classList.add("a-"+cls); setTimeout(()=>t.classList.remove("a-"+cls),ms||1300); }
 function spawnLife(){
   const keep=lifeRoom===room&&actors.length?Object.fromEntries(actors.map(a=>[a.key,[a.x,a.y]])):{}; const again=lifeRoom===room; lifeTok++; talking=false; actors=[]; lifeRoom=room; if(!pet()) return;
   for(const c of castFor(room)){ const p=keep[c.key]||freeSpot(); addActor(c,p[0],p[1]); }
-  const tok=lifeTok; if(!again&&actors.length&&actors[0].kind!=="mascota") (async()=>{ if(!await pause(2400,tok)) return; const a=rnd(actors.filter(x=>!x.busy)); if(!a) return; a.busy=true; const seen=(G.isl||{})[a.key]; const x=clamp(petPos[0]+(petPos[0]>50?-22:22),10,90);
+  const tok=lifeTok; if(!again&&actors.length&&actors[0].kind!=="mascota") (async()=>{ if(!await pause(2400,tok)) return; const a=room==="map"?nearActor(petPos):rnd(actors.filter(x=>!x.busy)); if(!a) return; a.busy=true; const seen=(G.isl||{})[a.key]; const x=clamp(petPos[0]+(petPos[0]>50?-aside(22):aside(22)),10,90);
     if(await pause(go(a,x,clamp(petPos[1],...getRoom(room).floor)),tok)){ const n=pet().name; npcSay(a.el,rnd(seen?L.world.back:L.world.hi)(n),4500); act(a.el,"wave"); if(await pause(3500,tok)) a.busy=false; } })();
 }
 const recallWord = () => { const f=focusItems().filter(x=>x.es.length<=26&&x.he.length<=30); return f.length?rnd(f):null; };
 function gossipFor(){ const th=[...new Set(focusItems().map(x=>x.t))]; const w=L.gossip.map(g=>[g,g.t.includes(room)?3:g.t.some(t=>th.includes(t))?3:g.t.includes("*")?1:0]).filter(x=>x[1]); let r=Math.random()*w.reduce((a,x)=>a+x[1],0); for(const [g,n] of w){ r-=n; if(r<=0) return g.l; } return w[0][0].l; }
 async function chatter(){
-  const free=shuffle(actors.filter(a=>!a.busy&&a.kind!=="mascota")); if(free.length<2) return; const [a,b]=free, tok=lifeTok; talking=true; a.busy=b.busy=true; lastTalk=Date.now();
-  const ok=await pause(go(b,clamp(a.x+(a.x>50?-17:17),8,92),clamp(a.y+2,...getRoom(room).floor)),tok);
+  const free=shuffle(actors.filter(a=>!a.busy&&a.kind!=="mascota")); if(free.length<2) return; const a=room==="map"?nearActor(petPos):free[0], b=room==="map"?a&&nearActor([a.x,a.y],a,480):free[1], tok=lifeTok; if(!a||!b) return; talking=true; a.busy=b.busy=true; lastTalk=Date.now();
+  const ok=await pause(go(b,clamp(a.x+(a.x>50?-aside(17):aside(17)),8,92),clamp(a.y+aside(2),...getRoom(room).floor)),tok);
   if(ok){ const w=Math.random()<.5?recallWord():null, W=L.world; const lines=w?[[0,...W.recall(w.he)],[1,...W.recallOk(w.es)],[0,...rnd(W.recallYes)]]:gossipFor(); if(w){ focusHit(w.id); lines[1][2]=w.he; }
     for(const [k,es,he] of lines){ const t=2300+es.length*45; npcSay(k?b.el:a.el,[es,he],t+500); act(k?b.el:a.el,"wave",700); if(!await pause(t,tok)) return; } a.busy=b.busy=false; }
   if(tok===lifeTok){ talking=false; lastTalk=Date.now(); } }
@@ -2054,7 +2184,7 @@ function lifeTick(){
 }
 setInterval(lifeTick,1500);
 function tapActor(a){ sfx("pop"); lastPet=Date.now(); if(a.kind==="mascota"){ act(a.el,"jump"); pop(a,"❤️"); const l=rnd(L.world.mascota[a.key]); npcSay(a.el,l,3500); say(l[0],{who:"pet"}); G.fun=G.fun||{}; if(Date.now()-(G.fun.mascota||0)>20*MIN){ G.fun.mascota=Date.now(); bump("f",6); } return; }
-  if(a.guest) return doEmote("baile"); const R0=getRoom(room); walkTo(clamp(a.x+(a.x>50?-13:13),8,92),clamp(a.y+1,...R0.floor)); openIslander(a); }
+  if(a.guest) return doEmote("baile"); const R0=getRoom(room); walkTo(clamp(a.x+(a.x>50?-aside(13):aside(13)),8,92),clamp(a.y+1,...R0.floor)); openIslander(a); }
 
 // ---- multiple choice helper: today's words first ----
 function pickQ(prev){ const f=focusItems(), base=L.vocab.filter(v=>v.l<=level()+1); const pool=f.length>=4?f:f.concat(shuffle(base).slice(0,12)); let t=rnd(pool); for(let i=0;i<8&&prev?.includes(t.id);i++) t=rnd(pool);
@@ -2093,7 +2223,7 @@ async function homeParty(){ const tok=lifeTok; if(actors.some(a=>a.guest)) retur
 // ================= daily event and stamps =================
 function stampsHTML(){ return `<div class="stamps">${L.events.map(e=>`<div class="${G.stamps?.[e.id]?"on":""}"><span>${G.stamps?.[e.id]?e.s:"?"}</span><small lang="es">${esc(e.es)}</small></div>`).join("")}</div>`; }
 const buntingSVG = c => `<svg class="bunting" viewBox="0 0 360 60" preserveAspectRatio="none"><path d="M0 6 Q90 44 180 20 T360 8" stroke="#8a7486" stroke-width="2" fill="none"/>${Array.from({length:13},(_,i)=>{ const x=8+i*28, t=x/360, y=t<.5?6+38*Math.sin(t*2*Math.PI*.55):14+12*Math.cos(t*6); return `<path d="M${x-9} ${y} h18 l-9 20z" fill="${c[i%c.length]}"/>`; }).join("")}</svg>`;
-function dressEvent(){ $("fest")?.remove(); const e=eventToday(); if(!e||e.room!==room) return; const f=document.createElement("div"); f.id="fest"; f.innerHTML=(e.night?`<div class="dusk"></div>`:"")+buntingSVG(e.c)+(calm()?"":Array.from({length:9},(_,i)=>`<span style="left:${6+i*11}%;animation-delay:-${i*1.7}s;animation-duration:${9+i%4*2}s">${e.fx[i%e.fx.length]}</span>`).join("")); $("stage").insertBefore(f,$("spots")); }
+function dressEvent(){ $("fest")?.remove(); const e=eventToday(); if(!e||e.room!==room) return; const f=document.createElement("div"); f.id="fest"; f.innerHTML=(e.night?`<div class="dusk"></div>`:"")+buntingSVG(e.c)+(calm()?"":Array.from({length:9},(_,i)=>`<span style="left:${6+i*11}%;animation-delay:-${i*1.7}s;animation-duration:${9+i%4*2}s">${e.fx[i%e.fx.length]}</span>`).join("")); $("spots").before(f); }
 function openEvent(){
   const e=eventToday(), d=gday(); let n=0, good=0, prev=[]; const N=4, cast=castFor(e.room), who=()=>cast[n%cast.length];
   const intro=root=>{ root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span>${e.s}</span><h2 class="es" lang="es">${esc(e.es)}</h2><p>${esc(e.he)}</p></div>${sayBlock(cast[0].svg,e.line[0],e.line[1],false)}<p>${N} שאלות קצרות עם המילים של היום, ומקבלים את החותמת ${e.s} לאלבום.</p><button class="pri big" id="ego">${d.ev?"לשחק שוב":"יאללה, משתתפת!"}</button><h3>אלבום החותמות</h3>${stampsHTML()}`; wireSay(root,e.line[0]); if(S.settings.autoplay) say(e.line[0],{who:cast[0].key}); root.querySelector("#ego").onclick=()=>ask(root); };
@@ -2128,7 +2258,7 @@ const needWelcome = () => !!pet()&&!!L.events&&G.welcome!==dayKey(Date.now());
 
 // ================= plaza: Memotest =================
 function openMemo(){ let cards=[], open=[], done=0, moves=0, lock=false;
-  const deal=()=>{ const f=shuffle(focusItems().filter(x=>x.es.length<=20&&x.he.length<=22)), extra=shuffle(L.vocab.filter(v=>v.l<=level()&&v.es.length<=16&&S.cards[v.id+"|r"])), more=shuffle(L.vocab.filter(v=>v.l===1)), w=[]; for(const x of f.concat(extra,more)){ if(w.length>=6) break; if(!w.some(y=>y.id===x.id||y.he===x.he||y.es===x.es)) w.push(x); }
+  const deal=()=>{ const w=gameWords(6);
     cards=shuffle(w.flatMap(x=>[{id:x.id,k:"es",t:x.es},{id:x.id,k:"he",t:x.he}])); open=[]; done=0; moves=0; lock=false; };
   const draw=root=>{ root.innerHTML=`${sayBlock(ART.NPCS.coco.draw(),...(done>=6?L.memo.end:L.memo.hi),false)}<div class="memo">${cards.map((c,i)=>{ const up=open.includes(i)||c.ok; return `<button data-mc="${i}" class="${up?"up":""} ${c.ok?"ok":""}" ${c.ok?"disabled":""} aria-label="${up?esc(c.t):"קלף הפוך"}">${up?`<span ${c.k==="es"?'lang="es" class="es"':""}>${esc(c.t)}</span>`:"🍥"}</button>`; }).join("")}</div><p class="muted">זוג = מילה בספרדית והתרגום שלה · ${moves} ניסיונות</p>${done>=6?`<button class="pri big" id="magain">עוד סיבוב</button>`:""}`;
     wireSay(root,L.memo.hi[0]); root.querySelector("#magain")?.addEventListener("click",()=>{ deal(); draw(root); });
@@ -2136,6 +2266,74 @@ function openMemo(){ let cards=[], open=[], done=0, moves=0, lock=false;
       if(a.id===z.id){ a.ok=z.ok=true; open=[]; done++; meet(a.id); draw(root); sfx("star"); if(done>=6){ const d=gday(); d.memo=(d.memo||0)+1; saveG(); bump("f",12); confetti(50); earn(d.memo<=3?6:1,root.querySelector("#magain")); setTimeout(()=>say(L.memo.end[0],{who:"coco"}),900); } }
       else { lock=true; draw(root); setTimeout(()=>{ open=[]; lock=false; if(root.querySelector(".memo")) draw(root); },1300); } }); };
   deal(); openSheet("Memotest: משחק הזיכרון","",root=>{ draw(root); if(S.settings.autoplay) say(L.memo.hi[0],{who:"coco"}); }); }
+
+// ================= word games =================
+// Words for a round: today's first, then what she already studies, then easy ones.
+function gameWords(n,max=22){ const fit=x=>x&&x.es&&x.he&&x.es.length<=max&&x.he.length<=max, seen=shuffle(Object.keys(S.cards).filter(k=>k.endsWith("|r")).map(k=>itemById(k.split("|")[0])).filter(fit)), f=shuffle(focusItems().filter(fit)), out=[];
+  for(const x of (G.gsrc==="todas"?seen.concat(f):f.concat(seen)).concat(shuffle(L.vocab.filter(v=>v.l===1&&fit(v))))){ if(out.length>=n) break; if(!out.some(y=>y.id===x.id||sameMeaning(y,x)||norm(y.es)===norm(x.es))) out.push(x); } return out; }
+const pay = (key,a,b,el) => { const d=gday(), k="g_"+key; d[k]=(d[k]||0)+1; saveG(); bump("f",12); earn(d[k]<=3?a:b,el); };
+const srcHTML = () => `<div class="chips" style="margin:10px 0">${[["hoy","המילים של היום"],["todas","כל מה שאני לומדת"]].map(([k,t])=>`<button data-src="${k}" aria-pressed="${(G.gsrc||"hoy")===k}">${t}</button>`).join("")}</div>`;
+const wireSrc = (root,redo) => root.querySelectorAll("[data-src]").forEach(b=>b.onclick=()=>{ G.gsrc=b.dataset.src; saveG(); redo(); });
+const zoe = () => ART.NPCS.zoe.draw();
+function openJuegos(){ const J=L.juegos;
+  openSheet("משחקי מילים","",function draw(root){ root.innerHTML=`${sayBlock(zoe(),...J.hi,false)}${srcHTML()}<div class="col">${[["tarjetas","🃏","רואים מילה, נזכרים בתרגום, הופכים"],["arrastrar","🧲","גוררים כל מילה לתרגום שלה"],["memo","🍥","מוצאים זוגות: מילה והתרגום שלה"]].map(([k,e,d])=>`<button class="choice wide" data-jg="${k}" style="display:flex;flex-direction:row;gap:12px;align-items:center"><span style="font-size:34px">${e}</span><span><b class="es" lang="es">${esc(J[k][0])}</b> · ${esc(J[k][1])}<br><small class="muted">${d}</small></span></button>`).join("")}</div>`;
+    wireSay(root,J.hi[0]); wireSrc(root,()=>draw(root)); root.querySelectorAll("[data-jg]").forEach(b=>b.onclick=()=>({tarjetas:openTarjetas,arrastrar:openArrastrar,memo:openMemo})[b.dataset.jg]()); });
+  say(J.hi[0],{who:"zoe"}); }
+function gameEnd(root,text,key,again){ const J=L.juegos; confetti(50); sfx("level"); root.innerHTML=`${sayBlock(zoe(),...J.bien,false)}<p>${text}</p><button class="pri big" id="jag">עוד סיבוב</button><button class="big" id="jot">משחק אחר</button>`; wireSay(root,J.bien[0]); say(J.bien[0],{who:"zoe"}); pay(key,6,1,root.querySelector("#jag")); root.querySelector("#jag").onclick=again; root.querySelector("#jot").onclick=openJuegos; }
+// cards: see one side, remember the other, flip. What was forgotten comes back until it is known.
+function openTarjetas(){ let Q=[], N=0, known=0, first=0, again=new Set();
+  const start=root=>{ const dir=G.gdir||"es"; Q=gameWords(10,40).map((it,i)=>({it,es:dir==="es"||dir==="mix"&&i%2===0})); N=Q.length; known=first=0; again=new Set(); card(root); };
+  const card=root=>{ if(!Q.length) return gameEnd(root,`${N} מילים, ${first} מהן ידעת מיד.`,"tarj",()=>start(root)); const q=Q[0]; let up=false;
+    root.innerHTML=`<div class="chips">${[["es","ספרדית ← עברית"],["he","עברית ← ספרדית"],["mix","מעורבב"]].map(([k,t])=>`<button data-gd="${k}" aria-pressed="${(G.gdir||"es")===k}">${t}</button>`).join("")}</div>${srcHTML()}<div class="progress"><i style="width:${100*known/N}%"></i></div>
+      <button class="flipc" id="fl" aria-label="להפוך את הקלף"><span class="in"><span class="side f">${q.es?`<span class="es" lang="es" dir="ltr">${esc(q.it.es)}</span><small>מה זה בעברית?</small>`:`<span>${esc(q.it.he)}</span><small>איך אומרים בספרדית?</small>`}</span><span class="side b">${q.es?`<span>${esc(q.it.he)}</span>`:`<span class="es" lang="es" dir="ltr">${esc(q.it.es)}</span>`}<small>${q.es?`<bdi lang="es">${esc(q.it.es)}</bdi>`:esc(q.it.he)}</small></span></span></button>
+      <div id="fb"><p class="muted" style="text-align:center">נזכרים בלב, ואז לוחצים על הקלף</p></div><p class="muted" style="text-align:center">המשחק לא משנה את הניקוד של המילים בבית התה.</p>`;
+    if(q.es) say(q.it.es); wireSrc(root,()=>start(root)); root.querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>{ G.gdir=b.dataset.gd; saveG(); start(root); });
+    root.querySelector("#fl").onclick=()=>{ if(up){ say(q.it.es); return; } up=true; sfx("pop"); root.querySelector("#fl").classList.add("up"); meet(q.it.id); say(q.it.es);
+      root.querySelector("#fb").innerHTML=`<div class="row" style="flex-wrap:nowrap;margin-top:12px"><button id="fno" style="flex:1;min-height:56px">עוד לא, תחזירי</button><button class="pri" id="fyes" style="flex:1;min-height:56px">ידעתי!</button></div>`;
+      root.querySelector("#fyes").onclick=()=>{ Q.shift(); known++; if(!again.has(q.it.id)) first++; sfx("star"); card(root); }; root.querySelector("#fno").onclick=()=>{ Q.shift(); again.add(q.it.id); Q.splice(Math.min(3,Q.length),0,q); card(root); }; }; };
+  openSheet("כרטיסיות","",start); }
+// drag each word onto its translation; tapping one and then the other works too
+function openArrastrar(){ const ROUNDS=3; let r=0, miss=0, W=[];
+  const start=root=>{ r=0; miss=0; W=gameWords(15); round(root); };
+  const round=root=>{ const P=W.slice(r*5,r*5+5); if(r>=ROUNDS||P.length<2) return gameEnd(root,`${Math.min(W.length,ROUNDS*5)} מילים, ${miss} טעויות.`,"arr",()=>start(root)); const esFirst=r%2===0, A=shuffle(P), B=shuffle(P), txt=(x,es)=>es?`<span class="es" lang="es" dir="ltr">${esc(x.es)}</span>`:`<span dir="rtl">${esc(x.he)}</span>`; let left=P.length, sel=null;
+    root.innerHTML=`${srcHTML()}<div class="progress"><i style="width:${100*r/ROUNDS}%"></i></div><p class="muted">גררי כל מילה ${esFirst?"בספרדית לתרגום שלה":"בעברית למילה בספרדית"}. אפשר גם ללחוץ על אחת ואז על השנייה.</p><div class="unir" dir="ltr"><div>${A.map(x=>`<button class="ficha" data-a="${esc(x.id)}">${txt(x,esFirst)}</button>`).join("")}</div><div>${B.map(x=>`<button class="hueco" data-b="${esc(x.id)}">${txt(x,!esFirst)}</button>`).join("")}</div></div>`;
+    wireSrc(root,()=>start(root)); const pick=el=>{ sel?.classList.remove("sel"); sel=el; el?.classList.add("sel"); };
+    const drop=(a,b)=>{ pick(null); a.style.transform=""; if(!b||b.classList.contains("ok")) return; const it=P.find(x=>x.id===a.dataset.a), to=P.find(x=>x.id===b.dataset.b);
+      if(it!==to){ miss++; sfx("pop"); b.classList.add("wrongx"); setTimeout(()=>b.classList.remove("wrongx"),500); toast(`${ltr(to.es)} = ${to.he}`); return; }
+      a.classList.add("ok"); a.disabled=true; b.classList.add("ok"); b.innerHTML=txt(it,true)+txt(it,false); meet(it.id); sfx("star"); say(it.es,{who:"zoe"}); if(!--left){ r++; setTimeout(()=>root.contains(b)&&round(root),1300); } };
+    root.querySelectorAll(".ficha").forEach(a=>{ let d=null; a.onpointerdown=e=>{ if(a.disabled) return; d={x:e.clientX,y:e.clientY,on:false}; a.setPointerCapture(e.pointerId); if(esFirst) say(P.find(x=>x.id===a.dataset.a).es,{who:"zoe"}); };
+      const over=e=>[...root.querySelectorAll(".hueco:not(.ok)")].find(b=>{ const q=b.getBoundingClientRect(); return e.clientX>q.left-8&&e.clientX<q.right+8&&e.clientY>q.top-4&&e.clientY<q.bottom+4; });
+      a.onpointermove=e=>{ if(!d) return; const x=e.clientX-d.x, y=e.clientY-d.y; if(!d.on&&Math.hypot(x,y)<6) return; d.on=true; a.classList.add("drag"); a.style.transform=`translate(${x}px,${y}px)`; const o=over(e); root.querySelectorAll(".hueco").forEach(b=>b.classList.toggle("over",b===o)); };
+      const end=e=>{ if(!d) return; const on=d.on; d=null; a.classList.remove("drag"); root.querySelectorAll(".over").forEach(b=>b.classList.remove("over")); if(on) drop(a,e.type==="pointercancel"?null:over(e)); else pick(sel===a?null:a); }; a.onpointerup=end; a.onpointercancel=end; });
+    root.querySelectorAll(".hueco").forEach(b=>b.onclick=()=>{ if(sel) drop(sel,b); }); };
+  openSheet("להתאים מילים","",start); }
+
+// ================= ice cream, farm, lighthouse =================
+function openHelado(){ const H=L.helados, N=4, who=ART.NPCS.gigi.draw(), V={who:"gigi"}; let i=0, good=0, O=null, miss=0, en=null, my=[];
+  const list=a=>enumEs(a), make=()=>{ const n=Math.min(3,1+Math.floor(Math.random()*(i<1?2:3))); O={en:rnd(Object.keys(H.en)),g:shuffle(Object.keys(H.gustos)).slice(0,n)}; O.es=H.es(H.en[O.en][0],H.bochas[n],list(O.g.map(k=>H.gustos[k][0]))); O.he=H.he(H.en[O.en][1],H.bochasHe[n],O.g.map(k=>H.gustos[k][1]).join(", ")); en=null; my=[]; miss=0; };
+  const pic=()=>`<svg viewBox="0 0 120 150" class="heladopic">${en==="cucurucho"?`<path d="M36 78H84L60 146z" fill="#e0ab6c"/><path d="M42 94L78 82M48 112L74 100M44 82L66 124M62 80L74 104" stroke="#b98048" stroke-width="2"/>`:en==="vasito"?`<path d="M32 82H88L80 142H40z" fill="#ff8fab"/><path d="M34 96H86L84 110H36z" fill="#fff"/>`:`<path d="M34 80H86" stroke="#c9bfd2" stroke-width="3" stroke-dasharray="6 6"/>`}${my.map((k,j)=>`<circle cx="${my.length===1?60:my.length===2?46+j*28:[44,76,60][j]}" cy="${j===2?40:64}" r="21" fill="${H.gustos[k][2]}" stroke="rgba(0,0,0,.12)" stroke-width="2"/>`).join("")}</svg>`;
+  const draw=root=>{ root.innerHTML=`<div class="progress"><i style="width:${100*i/N}%"></i></div>${sayBlock(rnd(L.islanders).svg,O.es,O.he,canSpeak()&&S.settings.listenFirst)}<div id="hp">${pic()}</div><div class="row" style="justify-content:center">${Object.entries(H.en).map(([k,[es]])=>`<button data-he="${k}" aria-pressed="${en===k}"><span class="es" lang="es">${esc(es.replace(/^un /,""))}</span></button>`).join("")}<button id="hclr">מהתחלה</button></div>
+      <div class="gustos">${Object.entries(H.gustos).map(([k,[es,,c]])=>`<button data-g1="${k}"><i style="background:${c}"></i><span class="es" lang="es">${esc(es)}</span></button>`).join("")}</div><button class="pri big" id="hok"><span lang="es" dir="ltr">¡Listo!</span></button>`;
+    wireSay(root,O.es); const re=()=>{ root.querySelector("#hp").innerHTML=pic(); root.querySelectorAll("[data-he]").forEach(b=>b.setAttribute("aria-pressed",en===b.dataset.he)); };
+    root.querySelectorAll("[data-he]").forEach(b=>b.onclick=()=>{ en=b.dataset.he; say(H.en[en][0],V); re(); }); root.querySelectorAll("[data-g1]").forEach(b=>b.onclick=()=>{ if(my.length>=3) return toast("עד שלושה כדורים"); my.push(b.dataset.g1); say(H.gustos[b.dataset.g1][0],V); sfx("pop"); re(); }); root.querySelector("#hclr").onclick=()=>{ my=[]; en=null; re(); };
+    root.querySelector("#hok").onclick=()=>{ if(en===O.en&&my.slice().sort().join()===O.g.slice().sort().join()){ if(!miss) good++; const l=rnd(H.ok); sfx("star"); say(l[0]); toast(l[1]); i++; root.querySelector("#hok").disabled=true; setTimeout(()=>{ if(!root.querySelector("#hok")) return; if(i>=N) return end(root); make(); draw(root); say(O.es); },1500); }
+      else { miss++; toast(H.no[1]+(miss>1?" "+O.he:"")); say(H.no[0]+" "+O.es,{rate:miss>1?.8:undefined}); if(miss>1) root.querySelector(".say [data-tr]")?.click(); } }; };
+  const end=root=>{ const d=gday(), first=!d.hel; d.hel=1; if(first) G.fridge.helado=(G.fridge.helado||0)+1; confetti(40); sfx("level"); root.innerHTML=`${sayBlock(who,"¡Gracias por la ayuda!","תודה על העזרה!",false)}<p>${good} מתוך ${N} הזמנות בניסיון ראשון.${first?" קיבלת גלידה למקרר 🍦":""}</p><button class="pri big" id="hag">עוד הזמנות</button><button class="big" id="hby">סיום</button>`; wireSay(root,"¡Gracias por la ayuda!"); say("¡Gracias por la ayuda!",V); pay("hel",7,1,root.querySelector("#hag")); root.querySelector("#hag").onclick=()=>{ i=good=0; make(); draw(root); say(O.es); }; root.querySelector("#hby").onclick=closeSheet; };
+  make(); openSheet("הגלידרייה","",root=>{ draw(root); say(O.es); }); }
+const emoPic = (e,s=40) => `<span style="font-size:${s}px;line-height:1.2">${e}</span>`;
+function openGranja(){ const A=L.granja.animales, PL=L.granja.pl, b=x=>x[0].replace(/^(el|la) /,""), noisy=A.filter(x=>x[3]); let used=[];
+  const one=P=>{ const x=rnd(P.filter(y=>!used.includes(y))); used.push(x); return x; };
+  quiz("החווה",{n:5,key:"granja",coins:7,who:ART.NPCS.nelly.draw(),voice:"nelly",make:i=>{ if(!i) used=[]; const k=i%3;
+    if(k===0){ const x=one(A), art=/^la/.test(x[0]); return {es:`¿Dónde está ${x[0]}?`,he:`איפה ה${x[1]}?`,listen:true,grid:true,opts:[x,...pickN(A,3,x)].map(y=>({t:"",he:true,pic:emoPic(y[2],48),ok:y===x,why:`${ltr(y[0])} = ${y[1]}`})),after:[`¡Sí, es ${x[0]}!`,`כן, ${art?"זאת":"זה"} ${x[1]}!`]}; }
+    if(k===1){ const x=one(noisy); return {es:`¿Qué animal hace «${x[3]}»?`,he:`איזו חיה עושה ${ltr("«"+x[3]+"»")}?`,opts:[x,...pickN(noisy.filter(y=>y[3]!==x[3]),2,x)].map(y=>({t:cap(y[0])+".",ok:y===x,why:`${ltr(y[0])} עושה ${ltr(y[3])}`})),after:[`¡${cap(x[3])}!`,x[1]]}; }
+    const x=one(A), n=2+Math.floor(Math.random()*7), o=[n,...pickN([2,3,4,5,6,7,8,9],2,n)]; return {es:`¿Cuánt${/^la/.test(x[0])?"as":"os"} ${PL[b(x)]} hay?`,he:`כמה? (${x[1]})`,pic:`<div style="text-align:center;margin-top:10px">${emoPic(x[2].repeat(n),32)}</div>`,opts:o.map(m=>({t:`Hay ${L.num(m)} ${PL[b(x)]}.`,ok:m===n}))}; }}); }
+function openFaro(){ const F=L.faro, HE={l:"משמאל למגדלור",r:"מימין למגדלור",u:"מעל המגדלור",d:"מתחת למגדלור"}, AT={l:[34,74],r:[166,74],u:[100,20],d:[100,140]}, K=Object.keys(AT);
+  const sc=(o,k,s)=>`<svg viewBox="0 0 200 150" ${s?`style="width:100%;height:auto"`:`class="vista"`}><rect width="200" height="150" rx="12" fill="#c9ecfb"/><rect y="104" width="200" height="46" fill="#6cc4e8"/><path d="M90 58H110L115 112H85z" fill="#fff"/><path d="M89 72H111L113 88H87z" fill="#ef4b5c"/><rect x="88" y="46" width="24" height="13" fill="#ffd95a" stroke="#5a4a5a" stroke-width="2"/><path d="M85 46L100 35L115 46z" fill="#ef4b5c"/><text x="${AT[k][0]}" y="${AT[k][1]}" text-anchor="middle" font-size="32">${o[2]}</text></svg>`;
+  const line=(o,k)=>`${cap(o[0])} está ${F.donde[k][0]} del faro.`; let used=[];
+  quiz("המבט מהמגדלור",{n:5,key:"faro",coins:8,who:ART.NPCS.farero.draw(),voice:"farero",make:i=>{ if(!i) used=[]; const o=rnd(F.cosas.filter(x=>!used.includes(x))), k=rnd(K); used.push(o);
+    if(i%2===0) return {es:`¿Dónde está ${o[0]}?`,he:`איפה ${o[1]}?`,pic:sc(o,k),opts:[k,...pickN(K,2,k)].map(z=>({t:line(o,z),ok:z===k,why:HE[z]})),after:["¡Buena vista!","עין חדה!"]};
+    return {es:line(o,k),he:`${o[1]}: ${HE[k]}`,listen:true,grid:true,opts:K.map(z=>({t:"",he:true,pic:sc(o,z,1),ok:z===k,why:HE[z]})),after:["¡Eso mismo!","בדיוק!"]}; }}); }
+
 
 // ================= beach: treasure hunt by directions =================
 function openTesoro(){ const T=L.tesoro, C=5; let r=0, pos=[2,2], goal, text, he, got=[], holes=[], miss=0;
@@ -2147,7 +2345,7 @@ function openTesoro(){ const T=L.tesoro, C=5; let r=0, pos=[2,2], goal, text, he
   make(); openSheet("ציד אוצרות","",root=>{ draw(root); say(T.hi[0]+" "+text,{who:"quique"}); }); }
 
 // ================= nav & boot =================
-$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const n=b.dataset.n; if(n==="dict") openDict(); else enterRoom(n); });
+$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const n=b.dataset.n; if(n==="dict") openDict(); else if(n==="home"&&homeKey(room)&&room!=="home") walkHouse("sala"); else enterRoom(n); });
 $("lvbar").onclick=openLevels; $("gear").onclick=openSettings; $("phone").onclick=()=>openPhone(); $("focus").onclick=()=>openFocus();
 function saveHot(){ }
 window.claude?.hot?.snapshot?.(()=>({room, chat:{scene:chat.scene,msgs:chat.msgs,autoSpeak:chat.autoSpeak}}));
@@ -2165,5 +2363,5 @@ function start(d){
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 function greetDay(){ if(needWelcome()) setTimeout(()=>{ if(!$("sheet").classList.contains("on")&&needWelcome()) openWelcome(went=>{ if(!went) levelCheck(); }); },500); else setTimeout(levelCheck,1200); }
 function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(needWelcome()&&!$("sheet").classList.contains("on")) greetDay(); else if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
-window.__mm={levelCheck,exam:()=>openExam.q,news,goTo,openExam,examReady,examQ,quizSentence,mastered,itemById,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,tapFurn,openVinyl,openGuitar,openPiano,openBombo,openClock,openCalendar,openGlobe,openPicture,openPeces,openMirror,recStart,SND,FURN,WEAR,PRICES,objCall:()=>{nextCall=0;return objCall();},garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
+window.__mm={walkHouse,goSite:id=>goSite(getRoom("map").spots.find(s=>s.id===id)),travel,islandState:()=>({pet:petPos,sail,walking:!!trip,mision:G.mision,cam:camAt}),openAlquiler,openJuegos,openTarjetas,openArrastrar,openHelado,openGranja,openFaro,gameWords,seat:()=>seat,migrateHouse,newMision,levelCheck,exam:()=>openExam.q,news,goTo,openExam,examReady,examQ,quizSentence,mastered,itemById,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,tapFurn,openVinyl,openGuitar,openPiano,openBombo,openClock,openCalendar,openGlobe,openPicture,openPeces,openMirror,recStart,SND,FURN,WEAR,PRICES,objCall:()=>{nextCall=0;return objCall();},garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
 }
