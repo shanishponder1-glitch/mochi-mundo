@@ -259,7 +259,7 @@ function plan(now = Date.now()) {
   if (N0.exam) for (const d of [0, 1, 3]) add(on(d, 13, 30), "🎓 ¿Lista para el examen?", `הבוחן של רמה ${N0.exam} מחכה לך`);
   else if (N0.left <= 3) add(on(1, 13, 30), "¡Ya casi!", N0.left === 1 ? `עוד מילה אחת לרמה ${N0.lv}` : `עוד ${N0.left} מילים לרמה ${N0.lv}`);
   go = "review"; for (const d of [1, 2, 3]) add(on(d, 9, 5), "Las palabras de hoy", "המילים החדשות של היום מוכנות. חמש דקות והן בפנים");
-  const dueBy = t => Object.values(S.cards).filter(c => c.ivl && c.due <= t).length;
+  const dueBy = t => Object.entries(S.cards).filter(([k, c]) => c.ivl && c.due <= t && window.__mm?.studies?.(k.split("|")[0]) !== false).length;
   for (let d = 0; d <= 6; d++) { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(19, 0, 0, 0); const n = dueBy(+t); if (n > 0) add(+t, "¿Repasamos?", n === 1 ? "מילה אחת מחכה לחזרה, לפני שהיא נשכחת" : `${n} מילים מחכות לחזרה, לפני שהן נשכחות`); }
   out.sort((a, b) => a.at - b.at);
   // full days keep what matters most, at least an hour and a quarter apart

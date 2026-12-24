@@ -27,3 +27,15 @@
 .heladopic{display:block;width:118px;margin:8px auto}.gustos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}.gustos button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;font-size:13px;line-height:1.1}.gustos i{width:34px;height:34px;border-radius:50%;border:2px solid rgba(0,0,0,.12)}#sh-body [data-he][aria-pressed=true]{background:var(--pink);color:#fff;border-color:transparent}
 .vista{display:block;width:min(100%,300px);margin:10px auto}
 .spot.plot .ic{width:56px;height:56px}.spot.plot .lbl{font-size:12px;padding:1px 6px}.spot.plot .lbl small{font-size:10px}
+
+/* words inside a sentence: tap one to see it and add only it */
+.sent .pal{cursor:pointer;border-bottom:2px dotted color-mix(in srgb,currentColor 35%,transparent);padding:5px 0;border-radius:4px}
+.sent .pal.on{background:var(--sun);border-bottom-color:transparent}
+.sent [lang=es].es:has(.pal){line-height:1.95}
+.palbox:empty{display:none}
+.palbox{margin:6px 0 4px;border:2px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--bg,transparent)}
+.palrow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0}
+.palrow+.palrow{border-top:1px solid var(--line)}
+.palrow b.es{font-size:19px;text-align:start;display:block}
+.palrow>div{min-width:0}
+.palrow button,.palrow small{flex:none}
