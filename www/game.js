@@ -61,11 +61,11 @@ async function initCloud(){
       db.doc(base+"/lists/meta/"+(G.lang==="es"?"settings":G.lang+"-settings")).get(), db.doc(base+"/lists/meta/game").get()]);
     const fromCache=[cs,ds,cu].some(s=>s.metadata&&s.metadata.fromCache);
     for(const s of cs.docs){ const v=s.data(); if(!v||!v.k) continue; const mine=S.cards[v.k]; if(!mine||(v.u||0)>(mine.u||0)){ const c={...v}; delete c.k; S.cards[v.k]=c; } }
-    for(const s of ds.docs){ const v=s.data(); if(!v||!v.k) continue; const m=S.days[v.k]||{}; S.days[v.k]={n:Math.max(m.n||0,v.n||0),nw:Math.max(m.nw||0,v.nw||0),ok:Math.max(m.ok||0,v.ok||0)}; }
+    for(const s of ds.docs){ const v=s.data(); if(!v||!v.k) continue; const m=S.days[v.k]||{}; S.days[v.k]={n:Math.max(m.n||0,v.n||0),nw:Math.max(m.nw||0,v.nw||0),ok:Math.max(m.ok||0,v.ok||0),np:Math.max(m.np||0,v.np||0),xt:Math.max(m.xt||0,v.xt||0)}; }
     for(const s of cu.docs){ const v=s.data(); if(v&&v.id&&!S.custom[v.id]) S.custom[v.id]={...v}; }
     if(st.exists){ const v={...st.data()}; delete v.u; S.settings={...S.settings,...v}; }
     if(gm.exists){ const v=gm.data(); if((v.u||0)>bootU){ G={...G,...JSON.parse(JSON.stringify(v))}; } }
-    const creatorOpen=creating; cloudRead=!(gm.metadata&&gm.metadata.fromCache&&!gm.exists);
+    moveCards(); const creatorOpen=creating; cloudRead=!(gm.metadata&&gm.metadata.fromCache&&!gm.exists);
     if(!fromCache){
       const ck=new Set(cs.docs.map(s=>s.data()&&s.data().k)); for(const k in S.cards) if(!ck.has(k)) cloudWrite(cardPath(k),{...S.cards[k],k});
       const uk=new Set(cu.docs.map(s=>s.data()&&s.data().id)); for(const k in S.custom) if(!uk.has(k)) putCustom(k);
@@ -95,7 +95,7 @@ let speakerCtx=null, WHO_CACHE=null;
 function whoOf(svg){ if(!svg) return null; try{ if(pet()&&svg===petMini()) return "pet"; }catch(e){}
   if(!WHO_CACHE){ WHO_CACHE={}; for(const i of (L.islanders||[])) WHO_CACHE[i.svg]="i:"+i.n; for(const k in ART.NPCS) WHO_CACHE[ART.NPCS[k].draw()]=k; WHO_CACHE[EXTRA_IC.radio]="loc"; }
   return WHO_CACHE[svg]||null; }
-async function say(text, opts={}){ SND.duck++; try{ return await sayRaw(text,opts); } finally{ SND.duck--; } }
+async function say(text, opts={}){ heard(text); SND.duck++; try{ return await sayRaw(text,opts); } finally{ SND.duck--; } }
 async function sayRaw(text, opts={}){
   const who = opts.who!==undefined ? opts.who : speakerCtx; const vp=VP[who]||{};
   const rate = (opts.rate || S.settings.rate || 1)*(vp.r||1); langOk = langOk || L.tts;
@@ -150,6 +150,7 @@ function earn(n, el){
 // ================= SRS =================
 // Every answer moves the word's score: easy +3, remembered +2, hard +1, forgot -2. A word is mastered (c.m) at 8 points,
 // with at least 3 right answers on at least 2 different days. Known words get there in 2-3 days, hard ones in about a week.
+// A word she says she already knows is mastered at once, and a right answer in the island games gives 1 point a day (credit).
 // Breaks grow 10 minutes, 1, 2, 4 days; once mastered 1 week, 3 weeks, 2 months. c.ivl is the break in days, 0 while it is minutes.
 const LAD=[1,2,4,7,21,60], GOAL=8, WEEK=3;
 const rung = d => { let i=0; while(i<LAD.length-1&&LAD[i+1]<=d) i++; return i; };
@@ -173,25 +174,62 @@ function fmtGap(ms){ const m=Math.round(ms/MIN); if(m<60) return m<=1?"דקה":m
 let ITEMS_CACHE=null;
 function items(){
   if(!ITEMS_CACHE){ const d=L.deck.slice(), v=L.vocab.slice().sort((a,b)=>a.l-b.l), out=[]; while(d.length||v.length){ if(d.length) out.push(d.shift()); if(v.length) out.push(v.shift()); } ITEMS_CACHE=out; }
-  return ITEMS_CACHE.concat(Object.values(S.custom).sort((a,b)=>a.at-b.at));
+  return ITEMS_CACHE.concat(Object.values(S.custom).filter(x=>!setAside(x)).sort((a,b)=>a.at-b.at));
 }
-const byId = {}; function itemById(id){ if(!byId[id]) byId[id]=items().find(x=>x.id===id); return byId[id] || S.custom[id]; }
+// Study holds words and short expressions. Whole sentences she once added are set aside: out of the cards and the games, still listed in the dictionary.
+const LINES=["סיפור","רדיו","מאטה"];
+const isSentence = (es,line) => { const t=String(es).trim(), n=norm(t).split(" ").filter(Boolean).length; return n>6||(n>2&&/[.,;:!?]\s+\S/.test(t.replace(/^[¿¡—"«\s]+/,"")))||!!line&&(n>3||n>2&&/[.!?]["”»]?$/.test(t)); };
+const setAside = x => !x.wd&&isSentence(x.es,LINES.includes(x.t));
+const studies = id => !(L.gone&&L.gone[id])&&!(S.custom[id]&&setAside(S.custom[id]));
+// a phrase card that became a word keeps its progress on the word
+function moveCards(){ for(const [a,b] of Object.entries(L.gone||{})) for(const d of ["|r","|p"]) if(S.cards[a+d]&&!S.cards[b+d]){ S.cards[b+d]={...S.cards[a+d]}; putCard(b+d); } }
+const byId = {}; function itemById(id){ if(!studies(id)) return undefined; if(!byId[id]) byId[id]=items().find(x=>x.id===id); return byId[id] || S.custom[id]; }
 function level(){ const m=Object.entries(S.cards).filter(([k,c])=>k.endsWith("|r")&&c.ivl>=2).length; return m>=200?3:m>=60?2:1; }
 function prodUnlocked(){ return items().filter(it=>{ const r=S.cards[it.id+"|r"]; return r && !S.cards[it.id+"|p"] && (r.ivl>=2 || mastered(r)); }); }
 function counts(){ const now=Date.now(); let due=0,learning=0; const eod=dayAt(now,1);
-  for(const k in S.cards){ const c=S.cards[k]; if(!c.ivl||c.rl){ if(c.due<=now+20*MIN) learning++; } else if(c.due<eod) due++; }
-  const left=Math.max(0,S.settings.newPerDay-(today().nw||0)); return {due,learning,newToday:Math.min(left,items().length), left}; }
+  for(const k in S.cards){ if(!studies(k.split("|")[0])) continue; const c=S.cards[k]; if(!c.ivl||c.rl){ if(c.due<=now+20*MIN) learning++; } else if(c.due<eod) due++; }
+  const left=newLeft(), prod=prodNew().length; return {due,learning,newToday:Math.min(left,items().length)+prod, left}; }
+// New words a day: the setting, plus the ones she asked for on top. The say-it-aloud side of a word has its own small quota.
+const newLeft = () => Math.max(0,S.settings.newPerDay+(today().xt||0)-(today().nw||0));
+const prodNew = () => prodUnlocked().slice(0,Math.max(0,Math.ceil(S.settings.newPerDay/2)-(today().np||0))).map(it=>it.id+"|p");
 function buildQueue(){
   const now=Date.now(), eod=dayAt(now,1);
   const q=Object.keys(S.cards).filter(k=>itemById(k.split("|")[0])).filter(k=>{ const c=S.cards[k]; return (c.ivl&&!c.rl)?c.due<eod:c.due<=now+20*MIN; }).sort((a,b)=>S.cards[a].due-S.cards[b].due);
-  const left=Math.max(0,S.settings.newPerDay-(today().nw||0));
-  const prod=prodUnlocked().slice(0,Math.ceil(left/2)).map(it=>it.id+"|p");
+  const left=newLeft(), prod=prodNew();
   const fz=focusToday().nw; const metFirst=fz.map(itemById).filter(it=>it&&!S.cards[it.id+"|r"]).concat(items().filter(it=>!S.cards[it.id+"|r"]&&!fz.includes(it.id)));
-  const rec=metFirst.slice(0,left-prod.length).map(it=>it.id+"|r");
+  const rec=metFirst.slice(0,left).map(it=>it.id+"|r");
   const fresh=[]; while(prod.length||rec.length){ if(rec.length) fresh.push(rec.shift()); if(prod.length) fresh.push(prod.shift()); }
   const out=[]; let i=0; for(const k of q){ out.push(k); if(++i%4===0&&fresh.length) out.push(fresh.shift()); } return out.concat(fresh);
 }
 function meet(id){ if(id&&G.focus) focusHit(id); G.met[G.lang]=G.met[G.lang]||{}; if(!G.met[G.lang][id]){ G.met[G.lang][id]=Date.now(); saveG(); } }
+// Words she runs into on the island. seen = days she heard or read it, n = right answers in games (one a day), want = she asked for it.
+const expo = id => { G.exp=G.exp||{}; const E=G.exp[G.lang]=G.exp[G.lang]||{}; return E[id]||(E[id]={}); };
+function sawWord(id){ const e=expo(id), d=dayKey(Date.now()); if(e.sd===d) return false; e.sd=d; e.seen=(e.seen||0)+1; return true; }
+function credit(id){ if(!id||!studies(id)) return; meet(id); const e=expo(id), now=Date.now(), d=dayKey(now); if(e.nd===d) return; e.nd=d; e.n=(e.n||0)+1; saveG();
+  const k=id+"|r", c0=S.cards[k]; if(!c0||mastered(c0)) return; const c={...mig(c0)}; c.sc=Math.min(10,c.sc+1); c.ok++; if(c.ld!==d){ c.dn++; c.ld=d; }
+  if(c.sc>=GOAL&&c.ok>=3&&c.dn>=2){ c.m=now; c.ivl=LAD[WEEK]; c.due=dayAt(now,LAD[WEEK]); c.step=0; toast(`⭐ ${ltr(itemById(id).es)} נטמעה!`); sfx("star"); } S.cards[k]=c; putCard(k); if(c.m) setTimeout(levelCheck,1200); }
+// what she already did with a word on the island counts from its first card
+const headStart = id => { const n=Math.min(2,expo(id).n||0); return n?{v:2,sc:n,ok:n,dn:1,ld:"",m:0,reps:0}:{}; };
+// the word behind a form in a sentence: the glossary of the stories first, then the word list, then regular endings
+let FORMS=null;
+function forms(){ if(FORMS&&FORMS.l===L) return FORMS.m; const m=new Map(), put=(k,v)=>{ if(k.length>2&&!m.has(k)) m.set(k,v); };
+  for(const v of L.vocab){ const w=norm(v.es).replace(/^(el|la|los|las|un|una) /,""); if(w&&!w.includes(" ")&&!m.has(w)) m.set(w,v); }
+  for(const v of L.vocab){ const raw=v.es.toLowerCase(), w=norm(v.es).replace(/^(el|la|los|las|un|una) /,""); if(!w||w.includes(" ")) continue;
+    const vb=/^(el|la|los|las) /.test(raw)?null:w.match(/^(.{2,})(ar|er|ir)(se)?$/);
+    if(vb){ const [,st,e]=vb, a=e==="ar"; for(const x of a?["o","as","a","amos","an","e","aste","aron","aba","abas","aban","ando","ado","ada","ate","ame"]:["o","es","e","en",e==="er"?"emos":"imos",e==="er"?"es":"is","i","iste","io","ieron","ia","ias","ian","iendo","ido","ida"]) put(st+x,v); for(const x of ["a","as","an"]) put(st+e+x,v); if(vb[3]) put(st+e,v); }
+    else { if(/[aeiou]$/.test(w)){ put(w+"s",v); if(/o$/.test(w)&&!/^(el|la) /.test(raw)){ put(w.slice(0,-1)+"a",v); put(w.slice(0,-1)+"as",v); } } else { put(w+"es",v); if(/z$/.test(w)) put(w.slice(0,-1)+"ces",v); } } }
+  FORMS={l:L,m}; return m; }
+function wordOf(tok){ const t=String(tok).toLowerCase().replace(/[^\p{L}]/gu,""); if(!t) return null; const pn=window.MM_PARTNER||G.partner; if(pn&&pn.es&&t===pn.es.toLowerCase()) return {es:tok,he:pn.he||"שם",name:1}; const g=L.glosa&&Object.hasOwn(L.glosa,t)?L.glosa[t]:null;
+  if(g){ if(g.es==="-") return {es:tok,he:g.he,name:1}; const v=wordFor(g.es); return v?{es:v.es,he:v.he,id:v.id}:{es:g.es,he:g.he}; }
+  const v=forms().get(norm(t)); return v?{es:v.es,he:v.he,id:v.id}:null; }
+// set expressions of the word list that appear in a sentence (hace calor, no pasa nada)
+const phrasesIn = es => { const T=" "+norm(es)+" "; return L.vocab.filter(v=>{ if(/^(el|la|los|las) \S+$/i.test(v.es)) return false; const k=norm(v.es); return k.includes(" ")&&T.includes(" "+k+" "); }); };
+// every line heard or read on the island goes through here once a day
+let HEARD={d:"",s:new Set()};
+function heard(es){ es=String(es||""); if(!pet()||!es.trim().includes(" ")) return; const d=dayKey(Date.now()); if(HEARD.d!==d) HEARD={d,s:new Set()}; if(HEARD.s.has(es)) return; HEARD.s.add(es);
+  let any=false; for(const w of new Set(es.split(/\s+/).map(wordOf).filter(w=>w&&w.id).map(w=>w.id).concat(phrasesIn(es).map(v=>v.id)))) any=sawWord(w)||any; if(any) saveG(); }
+// words she wrote herself, in a message that needed no correction
+function said(text){ const ids=new Set(String(text||"").split(/\s+/).map(wordOf).filter(w=>w&&w.id).map(w=>w.id).concat(phrasesIn(text).map(v=>v.id))); for(const id of ids) credit(id); }
 function mastery(it){ const r=S.cards[it.id+"|r"], p=S.cards[it.id+"|p"]; if(!r) return 0; return Math.max(1,Math.round((score(r)*60+score(p)*40)/GOAL)); }
 function wordFor(es){ return L.vocab.find(v=>norm(v.es)===norm(es)); }
 
@@ -576,7 +614,7 @@ function openSheet(title, html, mount, close){ speakerCtx=null; $("sh-title").te
 function closeSheet(){ $("sheet").classList.remove("on"); stopSpeak(); const f=onClose; onClose=null; f&&f(); renderHud(); drawPet(); }
 $("sh-close").onclick=closeSheet;
 $("sheet").addEventListener("click",e=>{ if(e.target.id==="sheet") closeSheet(); });
-function sayBlock(whoSvg, es, he, hideText){
+function sayBlock(whoSvg, es, he, hideText){ heard(es);
   const w=whoOf(whoSvg); if(w) speakerCtx=w;
   return `<div class="say"><div class="who">${whoSvg}</div><div class="txt">${hideText?`<div class="muted" data-hidden>הקשיבי… (לחצי לראות טקסט)</div><div class="es" lang="es" hidden>${esc(es)}</div>`:`<div class="es" lang="es">${esc(es)}</div>`}
    <div class="he" hidden>${esc(he||"")}</div><div class="row" style="margin-top:6px">${canSpeak()?`<button class="ghost icon" data-say="${esc(es)}" data-who="${w||""}" style="padding:4px 8px">${SPK}</button>`:""}<button class="ghost" data-tr style="padding:4px 10px;font-size:14px">תרגום</button></div></div></div>`;
@@ -751,14 +789,14 @@ function openShop(back,tab0,sub0){
 let sess=null, autoT=null;
 function openReview(){
   const c=counts(); const total=c.due+c.learning+c.newToday;
-  const now=Date.now(); const fc=[]; for(let d=0;d<7;d++){ const from=d===0?0:dayAt(now,d), to=dayAt(now,d+1); let n=0; for(const k in S.cards){ const x=S.cards[k]; if(x.ivl&&x.due>=from&&x.due<to) n++; } fc.push(n); }
+  const now=Date.now(); const fc=[]; for(let d=0;d<7;d++){ const from=d===0?0:dayAt(now,d), to=dayAt(now,d+1); let n=0; for(const k in S.cards){ if(!studies(k.split("|")[0])) continue; const x=S.cards[k]; if(x.ivl&&x.due>=from&&x.due<to) n++; } fc.push(n); }
   const max=Math.max(1,...fc), wd=["א׳","ב׳","ג׳","ד׳","ה׳","ו׳","ש׳"];
   openSheet("בית התה: חזרות", `${sayBlock(ART.NPCS.mochiAbuela.draw(), total?`Hoy tenemos ${total} tarjetas. ¿Arrancamos?`:"¡Terminaste todo por hoy! Volvé mañana.", total?`יש לנו היום ${total} כרטיסים. מתחילות?`:"סיימת הכל להיום! תחזרי מחר.", false)}
-    <button class="pri big" id="go" ${total?"":"disabled"}>${total?`להתחיל: ${total} כרטיסים`:"סיימת להיום"}</button>
-    <p class="muted">כל כרטיס = מטבע, וזכירה טובה = עוד מטבע. סיום כל החזרות של היום = בונוס 10. מילים שפגשת באי נכנסות ראשונות.</p>
+    <button class="pri big" id="go" ${total?"":"disabled"}>${total?`להתחיל: ${total} כרטיסים`:"סיימת להיום"}</button>${total?"":`<button class="pri big" id="masnew">🌱 עוד 5 מילים חדשות</button>`}
+    <p class="muted">כל כרטיס = מטבע, וזכירה טובה = עוד מטבע. סיום כל החזרות של היום = בונוס 10. מילים ששמעת או פגשת באי נכנסות ראשונות, ומילה שכבר מוכרת לך אפשר לסמן מיד ולא לחזור עליה.</p>
     <h3>החזרות בשבוע הקרוב</h3><div class="bars">${fc.map((n,d)=>`<div class="bar"><span>${d===0?"היום":d===1?"מחר":"יום "+wd[new Date(dayAt(now,d)).getDay()]}</span><i style="width:${Math.round(100*n/max)}%"></i><b>${n}</b></div>`).join("")}</div>
-    <details style="margin-top:14px"><summary class="muted">איך עובדת החזרה המרווחת</summary><p class="muted">כל לחיצה נותנת למילה נקודות: קל 3, זכרתי 2, קשה 1, ושכחתי מוריד 2. ב־8 נקודות, אחרי לפחות 3 תשובות נכונות ביומיים שונים, המילה נטמעה ונספרת לרמה. מילה שכבר ידעת נטמעת תוך יומיים־שלושה, מילה רגילה תוך 4 ימים בערך, וקשה תוך שבוע. בינתיים היא חוזרת אחרי 10 דקות, יום, יומיים ו־4 ימים. גם מילה שנטמעה חוזרת, רק לעיתים רחוקות: אחרי שבוע, 3 שבועות וחודשיים. שכחת אותה? היא מאבדת חצי מהנקודות וחוזרת לחזרות תכופות. קודם לומדים להבין, ואחרי כמה ימים נפתח גם כרטיס "להגיד בקול".</p></details>`,
-  root=>{ wireSay(root,""); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0,gained:0,streak:0}; nextCard(); }; });
+    <details style="margin-top:14px"><summary class="muted">איך עובדת החזרה המרווחת</summary><p class="muted">כל לחיצה נותנת למילה נקודות: קל 3, זכרתי 2, קשה 1, ושכחתי מוריד 2. ב־8 נקודות, אחרי לפחות 3 תשובות נכונות ביומיים שונים, המילה נטמעה ונספרת לרמה. תשובה נכונה במשחק באי נותנת עוד נקודה, פעם ביום לכל מילה. מילה שסימנת כמוכרת נספרת מיד, מילה רגילה תוך 4 ימים בערך, וקשה תוך שבוע. בינתיים היא חוזרת אחרי 10 דקות, יום, יומיים ו־4 ימים. גם מילה שנטמעה חוזרת, רק לעיתים רחוקות: אחרי שבוע, 3 שבועות וחודשיים. שכחת אותה? היא מאבדת חצי מהנקודות וחוזרת לחזרות תכופות. קודם לומדים להבין, ואחרי כמה ימים נפתח גם כרטיס "להגיד בקול".</p></details>`,
+  root=>{ wireSay(root,""); root.querySelector("#masnew")?.addEventListener("click",moreNew); const g=root.querySelector("#go"); if(g) g.onclick=()=>{ sess={queue:buildQueue(),cur:null,done:0,gained:0,streak:0}; nextCard(); }; });
 }
 function nextCard(){
   const now=Date.now(); let idx=sess.queue.findIndex(k=>{ const c=S.cards[k]; return !c||c.due<=now||(c.ivl&&!c.rl); });
@@ -770,11 +808,11 @@ function renderCard(){
   const root=$("sh-body");
   if(!sess.cur){ const d=gday(); let bonus=0; if(!d.srsBonus&&counts().due===0){ d.srsBonus=true; bonus=10; saveG(); }
     let gift=0; if(sess.small&&!d.small){ d.small=1; gift=5; saveG(); } const left=buildQueue().length, small=sess.small&&left>0, end=small?["¡Muy bien! Un paso más.","יופי! עוד צעד קדימה."]:["¡Bárbaro! Terminaste por hoy.","מעולה! סיימת להיום."], p=lvProgress();
-    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),end[0],end[1],false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות. ":""}${gift?"קיבלת 5 מטבעות על ההתחלה. ":""}${sess.gained?`<b>⭐ ${sess.gained===1?"מילה אחת נטמעה":sess.gained+" מילים נטמעו"}!</b>`:""}</p>${lvBarHTML(p)}${examReady()?`<button class="pri big" id="exgo">🎓 לבוחן של רמה ${p.lv+1}</button>`:`<p class="muted" style="margin-top:4px">עוד ${p.left} מילים לרמה ${p.lv+1}</p>`}${small?`<button class="pri big" id="more5">עוד 5 (נשארו ${left})</button>`:""}<button class="${small?"":"pri "}big" id="back">חזרה לאי</button>`;
-    wireSay(root,end[0]); if(bonus+gift) earn(bonus+gift,root.querySelector("#back")); bump("f",15); confetti(sess.small?30:60); root.querySelector("#more5")?.addEventListener("click",startSmall);
+    root.innerHTML=`${sayBlock(ART.NPCS.mochiAbuela.draw(),end[0],end[1],false)}<p>חזרת על ${sess.done} כרטיסים. ${bonus?"קיבלת בונוס 10 מטבעות. ":""}${gift?"קיבלת 5 מטבעות על ההתחלה. ":""}${sess.gained?`<b>⭐ ${sess.gained===1?"מילה אחת נטמעה":sess.gained+" מילים נטמעו"}!</b>`:""}</p>${lvBarHTML(p)}${examReady()?`<button class="pri big" id="exgo">🎓 לבוחן של רמה ${p.lv+1}</button>`:`<p class="muted" style="margin-top:4px">עוד ${p.left} מילים לרמה ${p.lv+1}</p>`}${small?`<button class="pri big" id="more5">עוד 5 (נשארו ${left})</button>`:`<button class="pri big" id="masnew">🌱 עוד 5 מילים חדשות</button>`}<button class="big" id="back">חזרה לאי</button>`;
+    wireSay(root,end[0]); if(bonus+gift) earn(bonus+gift,root.querySelector("#back")); bump("f",15); confetti(sess.small?30:60); root.querySelector("#more5")?.addEventListener("click",startSmall); root.querySelector("#masnew")?.addEventListener("click",moreNew);
     root.querySelector("#exgo")?.addEventListener("click",openExam); root.querySelector("#back").onclick=closeSheet; return; }
   const [id,dir]=sess.cur.split("|"); const it=itemById(id); const c=S.cards[sess.cur]; const now=Date.now();
-  const prog=Math.round(100*sess.done/Math.max(1,sess.done+sess.queue.length+1)); const pv=g=>fmtGap(sched(c||{},g,now).due-now);
+  const prog=Math.round(100*sess.done/Math.max(1,sess.done+sess.queue.length+1)); const pv=g=>fmtGap(sched(c||(dir==="r"?headStart(id):{}),g,now).due-now);
   const spk=canSpeak()?`<div class="row"><button class="icon" id="play">${SPK} להשמיע</button><button id="slow">לאט</button></div>`:"";
   const showEs = sess.showText||sess.shown||!canSpeak();
   const met = G.met[G.lang]?.[id] ? " · פגשת באי" : "";
@@ -783,7 +821,7 @@ function renderCard(){
   let body = dir==="r"
     ? `<div class="kind">${c?"חזרה":"חדש"} · להבין · ${esc(it.t||"")}${it.l?" · קושי "+it.l:""}${met}</div>${showEs?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>`:`<div class="muted">הקשיבי. מה נאמר ומה זה אומר?</div>`}${spk}${!showEs?`<button id="txt">להציג את המילה הכתובה</button>`:""}${sess.shown?`<div class="muted">התרגום:</div>${heb}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`
     : `<div class="kind">${c?"חזרה":"עכשיו בכיוון השני"} · להגיד בקול · ${esc(it.t||"")}</div>${heb}${!sess.shown?`<p class="muted">תגידי בקול בספרדית ארגנטינאית, ואז תבדקי.</p>${canListen()?`<button class="icon" id="mic">${MIC} להגיד ולבדוק</button>`:""}`:""}${sess.heard!=null?`<div class="heard ${similarity(sess.heard,it.es)>=.75?"ok":"no"}">שמעתי: <span lang="es">${esc(sess.heard||"…")}</span></div>`:""}${sess.shown?`<div class="es" lang="es" dir="ltr">${esc(it.es)}</div>${spk}${it.n?`<div class="note">${esc(it.n)}</div>`:""}`:""}`;
-  root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<b>ידעת?</b><div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>`:`<button class="pri big" id="show">${dir==="r"?"להציג תרגום":"להציג את הספרדית"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
+  root.innerHTML=`<div class="progress"><i style="width:${prog}%"></i></div><div class="fc">${body}${sess.shown?`<b>ידעת?</b><div class="grades"><button class="g1" data-g="1">שכחתי<small>${pv(1)}</small></button><button data-g="2">קשה<small>${pv(2)}</small></button><button class="g3" data-g="3">זכרתי<small>${pv(3)}</small></button><button data-g="4">קל<small>${pv(4)}</small></button></div>${dir==="r"&&!mastered(c)?`<button class="big" data-g="5" id="yaSe">⭐ מוכרת לי כבר, לספור אותה</button>`:""}`:`<button class="pri big" id="show">${dir==="r"?"להציג תרגום":"להציג את הספרדית"}</button>`}</div><p class="muted">נשארו ${sess.queue.length+1}</p>`;
   root.querySelector("#play")?.addEventListener("click",()=>say(it.es)); root.querySelector("#slow")?.addEventListener("click",()=>say(it.es,{rate:.75}));
   root.querySelector("#nohes")?.addEventListener("click",()=>{ const v=root.querySelector("#nohe").value.trim(); if(!v||!S.custom[id]) return; S.custom[id].he=v; putCustom(id); renderCard(); });
   root.querySelector("#txt")?.addEventListener("click",()=>{ sess.showText=true; renderCard(); });
@@ -792,9 +830,15 @@ function renderCard(){
   const mic=root.querySelector("#mic"); if(mic) mic.onclick=()=>{ sess.heard=""; mic.textContent="מקשיבה…";
     listen(t=>{ sess.heard=((sess.heard||"")+" "+t).trim(); stopListen(); sess.shown=true; renderCard(); }, t=>{ mic.textContent="…"+t; }, st=>{ if(st==="idle"&&!sess.shown) renderCard(); }); };
 }
+// five more new words today, when she wants to go on
+function moreNew(){ const t=today(), ids=addNew(5); if(!ids.length){ toast("אין כרגע מילים חדשות נוספות"); return; } t.xt=(t.xt||0)+Math.max(0,ids.length-newLeft()); putDay(dayKey(Date.now())); sess={queue:ids.map(id=>id+"|r"),cur:null,done:0,gained:0,streak:0}; nextCard(); }
 function grade(g,el){
-  const k=sess.cur, now=Date.now(), isNew=!S.cards[k], was=mastered(S.cards[k]); const c=sched(S.cards[k]||{},g,now); S.cards[k]=c; putCard(k);
-  const t=today(); t.n=(t.n||0)+1; if(g>1) t.ok=(t.ok||0)+1; if(isNew) t.nw=(t.nw||0)+1; putDay(dayKey(now));
+  const k=sess.cur, now=Date.now(), id=k.split("|")[0], rec=k.endsWith("|r"), isNew=!S.cards[k], was=mastered(S.cards[k]);
+  let c; if(g===5){ c={...mig(S.cards[k]||{}),v:2,sc:GOAL,ok:3,dn:2,ld:dayKey(now),m:now,ivl:LAD[WEEK],step:0,rl:false,due:dayAt(now,LAD[WEEK]),last:now,reps:(S.cards[k]?.reps||0)+1}; } else c=sched(S.cards[k]||(rec?headStart(id):{}),g,now); S.cards[k]=c; putCard(k);
+  const t=today(); t.n=(t.n||0)+1; if(g>1) t.ok=(t.ok||0)+1; if(isNew){ if(!rec) t.np=(t.np||0)+1; else if(g!==5) t.nw=(t.nw||0)+1; } putDay(dayKey(now));
+  if(rec&&isNew){ if(expo(id).want){ delete expo(id).want; saveG(); }
+    // a known word does not use up the day: another new one comes in its place
+    if(g===5){ const nx=addNew(1)[0]; if(nx) sess.queue.push(nx+"|r"); } }
   sess.done++; earn(g>=3?2:1,el); if(k.endsWith("|r")&&!was&&c.m){ sess.gained++; sfx("star"); toast(`⭐ ${ltr(itemById(k.split("|")[0]).es)} נטמעה!`); }
   sess.streak=g>=3?sess.streak+1:0; const sk=L.world.streak[sess.streak]; if(sk){ sfx("star"); confetti(24); toast(ltr(sk[0])+" "+sk[1]); } if(c.due<now+30*MIN) sess.queue.push(k); stopSpeak(); nextCard(); levelCheck();
 }
@@ -844,7 +888,7 @@ const KOI=c=>`<svg viewBox="0 0 200 70" preserveAspectRatio="none"><path d="M6 3
 const bareEs = t => norm(t).replace(/^(el|la|los|las|un|una|unos|unas) /,"");
 function openFishing(){
   const lv=level(); let round=0, score=0;
-  const pool=()=>{ const met=Object.keys(G.met[G.lang]||{}).map(id=>itemById(id)).filter(x=>x&&x.w&&x.es.length<=22);
+  const pool=()=>{ const met=Object.keys(G.met[G.lang]||{}).map(id=>itemById(id)).filter(x=>x&&(x.w||x.wd)&&x.he&&x.es.length<=22);
     const base=L.vocab.filter(v=>v.l<=lv&&v.es.length<=22); const seen=new Set(), out=[];
     for(const x of (met.length>=4&&Math.random()<.5?met.concat(base):base)){ const k=bareEs(x.es); if(seen.has(k)) continue; seen.add(k); out.push(x); } return out; };
   const draw=root=>{
@@ -860,7 +904,7 @@ function openFishing(){
       <p class="muted">סיבוב ${round+1} מתוך 10 · ${score} דגים</p>`;
     if(audio){ say(target.es); root.querySelector("#hear").onclick=()=>say(target.es); }
     root.querySelectorAll(".fish").forEach(b=>b.onclick=()=>{
-      if(b.dataset.id===target.id){ b.classList.add("caught"); meet(target.id); if(!tries){ score++; earn(1,b); } toast(target.es+" = "+target.he); round++;
+      if(b.dataset.id===target.id){ b.classList.add("caught"); if(tries) meet(target.id); else credit(target.id); if(!tries){ score++; earn(1,b); } toast(target.es+" = "+target.he); round++;
         setTimeout(()=>{ if(round>=10){ gday().fish++; saveG(); bump("f",10); root.innerHTML=`${sayBlock(ART.NPCS.rana.draw(),`¡Pescaste ${score} de 10!`,`דגת ${score} מתוך 10!`,false)}<p class="muted">המילים שדגת נכנסות ראשונות לחזרות בבית התה.</p><button class="pri big" id="again">עוד פעם</button>`; wireSay(root,`¡Pescaste ${score} de 10!`); root.querySelector("#again").onclick=()=>{ round=0; score=0; draw(root); }; } else draw(root); },900); }
       else { tries++; b.classList.add("nope"); const it=fish.find(x=>x.id===b.dataset.id); toast(it?`על הדג הזה כתוב ${it.es} = ${it.he}`:"לא זה"); if(audio) setTimeout(()=>say(target.es),300); } });
   };
@@ -870,14 +914,13 @@ function openFishing(){
 function openStories(){
   const draw=root=>{
     const d=gday();
-    root.innerHTML=`${sayBlock(ART.NPCS.tanuki.draw(),"Elegí un cuento. Tocá cada frase para escucharla.","בחרי סיפור. לחצי על כל משפט כדי לשמוע אותו.",false)}
-     <p class="muted">כל סיפור שמסיימים = 5 מטבעות (פעם ביום לכל סיפור). הפלוס מוסיף משפט לחזרות.</p>`+
+    root.innerHTML=`${sayBlock(ART.NPCS.tanuki.draw(),"Elegí un cuento. Tocá una palabra para ver qué significa.","בחרי סיפור. לחצי על מילה כדי לראות מה היא אומרת.",false)}
+     <p class="muted">כל סיפור שמסיימים = 5 מטבעות (פעם ביום לכל סיפור). לחיצה על מילה מראה את התרגום, ומשם אפשר להוסיף רק אותה לכרטיסיות. הרמקול משמיע את המשפט ומתרגם אותו.</p>`+
      L.stories.map(st=>`<article class="story"><div class="row" style="justify-content:space-between"><div><h3 class="es" lang="es" dir="ltr">${esc(st.title)}</h3><div class="muted">${esc(st.he)}</div></div>${canSpeak()?`<button class="icon" data-all="${st.id}">${SPK} הכל</button>`:""}</div>
-      ${st.s.map(([es,he],i)=>`<div class="row" style="flex-wrap:nowrap;align-items:start"><button class="sent" data-st="${st.id}" data-i="${i}"><span class="es" lang="es">${esc(es)}</span><div class="he">${esc(he)}</div></button><button class="ghost" data-add="${st.id}:${i}" aria-label="להוסיף לחזרות" style="padding:6px;font-weight:700">+</button></div>`).join("")}
+      ${st.s.map(([es,he],i)=>lineHTMLw(es,he,`data-st="${st.id}" data-i="${i}"`)).join("")}
       <button class="pri" data-done="${st.id}" ${d.stories.includes(st.id)?"disabled":""} style="margin-top:10px">${d.stories.includes(st.id)?"קראת היום":"סיימתי לקרוא"}</button></article>`).join("");
-    wireSay(root,"Elegí un cuento. Tocá cada frase para escucharla.");
-    root.querySelectorAll(".sent").forEach(b=>b.onclick=()=>{ const st=L.stories.find(s=>s.id===b.dataset.st); b.classList.toggle("open"); say(st.s[+b.dataset.i][0]); });
-    root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{ const [sid,i]=b.dataset.add.split(":"); const st=L.stories.find(s=>s.id===sid); addCustom(st.s[+i][0],st.s[+i][1],"סיפור"); });
+    wireSay(root,"Elegí un cuento. Tocá una palabra para ver qué significa."); wireWords(root,"סיפור");
+    root.querySelectorAll(".sent [data-hear]").forEach(h=>h.onclick=()=>{ const b=h.closest(".sent"), st=L.stories.find(s=>s.id===b.dataset.st); b.classList.toggle("open"); say(st.s[+b.dataset.i][0]); });
     root.querySelectorAll("[data-done]").forEach(b=>b.onclick=()=>{ const d=gday(); if(d.stories.includes(b.dataset.done)) return; d.stories.push(b.dataset.done); saveG(); earn(5,b); bump("f",10); b.disabled=true; b.textContent="קראת היום"; });
     let tok=null;
     root.querySelectorAll("[data-all]").forEach(b=>b.onclick=async()=>{ const st=L.stories.find(s=>s.id===b.dataset.all); const me={}; tok=me;
@@ -885,9 +928,22 @@ function openStories(){
   };
   openSheet("יער הבמבוק: סיפורים", "", draw);
 }
-function addCustom(es,he,t){ es=String(es||"").trim(); he=String(he||"").trim(); if(!es) return;
-  if(items().some(x=>norm(x.es)===norm(es))){ toast("כבר ברשימת החזרות"); return; }
-  const id="u"+Date.now().toString(36); S.custom[id]={id,es,he,t:t||"שלי",at:Date.now()}; putCustom(id); meet(id); toast("נוסף לחזרות"); }
+// A word she asks for: it goes first among the new cards. Whole sentences are not added.
+function addCustom(es,he,t,wd){ es=String(es||"").trim(); he=String(he||"").trim(); if(!es) return false;
+  if(!wd&&isSentence(es)){ toast("בכרטיסיות יש רק מילים וביטויים קצרים. כדאי להוסיף את המילה עצמה"); return false; }
+  let it=items().find(x=>norm(x.es)===norm(es)); if(it&&S.cards[it.id+"|r"]){ toast(`${ltr(it.es)} כבר בכרטיסיות שלך`); return true; }
+  if(!it){ const id="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,4); it=S.custom[id]={id,es,he,t:t||"שלי",at:Date.now(),...(wd?{wd:1}:{})}; putCustom(id); }
+  meet(it.id); expo(it.id).want=1; const f=focusToday(); if(!f.nw.includes(it.id)){ f.nw.unshift(it.id); const i=f.nw.findLastIndex(id=>!S.cards[id+"|r"]&&!expo(id).want); if(f.nw.length>S.settings.newPerDay&&i>0) f.nw.splice(i,1); } saveG();
+  toast(`${ltr(it.es)} נוספה לכרטיסיות. ${newLeft()?"היא תופיע היום":"היא תופיע מחר, או היום עם \"עוד מילים חדשות\""}`); return true; }
+// a sentence whose words can be tapped: the word, its meaning, and a button that adds only it
+const tapWords = es => esc(es).replace(/&[a-z#0-9]+;|\p{L}+/gu,w=>w[0]==="&"?w:`<span class="pal" role="button" tabindex="0">${w}</span>`);
+function wireWords(root,src){ root.querySelectorAll(".pal").forEach(w=>{ const go=()=>{ const line=w.closest("[data-line-es]"), was=w.classList.contains("on"), box=line.querySelector(".palbox"); root.querySelectorAll(".pal.on").forEach(x=>x.classList.remove("on")); root.querySelectorAll(".palbox").forEach(x=>x.innerHTML=""); if(was) return; w.classList.add("on");
+    const tok=w.textContent, es=line.dataset.lineEs, o=wordOf(tok), P=phrasesIn(es).filter(v=>norm(v.es).split(" ").includes(norm(tok))&&(!o||norm(o.es)!==norm(v.es))), R=(o?[o]:[{es:tok.toLowerCase(),he:""}]).concat(P.map(v=>({es:v.es,he:v.he,id:v.id}))); say(tok);
+    const inStudy=x=>{ const it=items().find(y=>norm(y.es)===norm(x.es)); return it&&(S.cards[it.id+"|r"]||expo(it.id).want); };
+    box.innerHTML=R.map((x,i)=>`<div class="palrow"><div><b class="es" lang="es" dir="ltr">${esc(x.es)}</b><span>${esc(x.he||"אין עדיין תרגום. אפשר להוסיף, ולכתוב תרגום בכרטיסייה")}</span></div>${x.name?"":inStudy(x)?`<small class="muted">✓ בכרטיסיות</small>`:`<button class="pri" data-pa="${i}">+ ללמידה</button>`}</div>`).join("");
+    box.querySelectorAll("[data-pa]").forEach(b=>b.onclick=()=>{ const x=R[+b.dataset.pa]; if(addCustom(x.es,x.he,src,1)) b.outerHTML=`<small class="muted">✓ בכרטיסיות</small>`; }); };
+    w.onclick=e=>{ e.stopPropagation(); go(); }; w.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; }); }
+const lineHTMLw = (es,he,attr,who) => `<div class="sent" ${attr} data-line-es="${esc(es)}"><div class="row" style="flex-wrap:nowrap;align-items:start"><div style="flex:1;min-width:0">${who?`<small class="muted" lang="es">${esc(who)}</small>`:""}<span class="es" lang="es">${tapWords(es)}</span></div><button class="ghost icon" data-hear aria-label="להשמיע ולתרגם">${SPK}</button></div><div class="he">${esc(he)}</div><div class="palbox"></div></div>`;
 
 // ================= corrections (chat, phone, mate circle) =================
 const FIX_ASK=`Primero corregí la frase de ELLA, después contestale. Son dos cosas separadas.
@@ -998,9 +1054,9 @@ ${FIX_ASK}
     const r=await sample.json(prompt,{modelTier:"default",cache:false});
     if(chat.msgs!==msgs) return;
     const reply=String(r.reply||"").trim()||"¿Perdón?"; let f=null;
-    if(asked){ f=readFix(asked.text,r); if(f.bad) asked.fixing=true; else { asked.fix=f.fix; asked.better=f.better; } }
+    if(asked){ f=readFix(asked.text,r); if(f.bad) asked.fixing=true; else { asked.fix=f.fix; asked.better=f.better; if(!f.fix&&!f.better) said(asked.text); } }
     const words=Array.isArray(r.words)?r.words.filter(w=>w&&w.es&&w.he).slice(0,3).map(w=>({es:String(w.es),he:String(w.he||"")})):[];
-    chat.msgs.push({role:"assistant",text:reply,he:String(r.he||""),words}); chat.busy=false; saveHot();
+    heard(reply); chat.msgs.push({role:"assistant",text:reply,he:String(r.he||""),words}); chat.busy=false; saveHot();
     if(sc.npc){ G.chatmem[sc.npc]=chat.msgs.slice(-8).map(m=>(m.role==="user"?"Ella: ":"Vos: ")+m.text); if(asked&&friend(sc.npc).talk!==dayKey(Date.now())){ friend(sc.npc).talk=dayKey(Date.now()); addPts(sc.npc,1); } saveG(); }
     if($("sheet").classList.contains("on")) draw(root); if(chat.autoSpeak) say(chat.msgs[chat.msgs.length-1].text,{who:sc.npc||(sc.id==="pet"?"pet":null)});
     if(f?.bad){ const g=await redoFix(asked.text,before,reply); asked.fixing=false; Object.assign(asked,g); const el=chat.msgs===msgs&&root.querySelector(`[data-fix="${msgs.indexOf(asked)}"]`); if(el) el.innerHTML=fixHTML(asked); }
@@ -1014,20 +1070,22 @@ function openDict(){
   const v=$("view-dict"); v.classList.add("on");
   document.querySelectorAll("#nav button").forEach(b=>b.dataset.n==="dict"?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   const all=items(); const topics=[...new Set(all.map(x=>x.t).filter(Boolean))];
-  const list=all.filter(it=>(!dlv||it.l===dlv||(dlv===9&&!it.w)) && (!dtopic||it.t===dtopic) && (!dq||norm(it.es+" "+it.he).includes(norm(dq))||(it.he||"").includes(dq)));
-  const opened=all.filter(it=>S.cards[it.id+"|r"]).length;
+  const list=all.filter(it=>(!dlv||it.l===dlv||(dlv===9&&!it.w&&!it.wd)) && (!dtopic||it.t===dtopic) && (!dq||norm(it.es+" "+it.he).includes(norm(dq))||(it.he||"").includes(dq)));
+  const opened=all.filter(it=>S.cards[it.id+"|r"]).length, out=Object.values(S.custom).filter(setAside);
   v.innerHTML=`<h2>המילון שלי <span lang="es" class="es" style="font-size:16px;color:var(--soft)">Mi diccionario</span></h2>
     <p class="muted">${opened} מתוך ${all.length} כבר בלמידה · פגשת באי ${Object.keys(G.met[G.lang]||{}).length}</p>
     <input id="dq" type="search" placeholder="חיפוש בעברית או בספרדית" value="${esc(dq)}" style="width:100%">
     <div class="row" style="margin-top:8px"><select id="dlv"><option value="0">כל דרגות הקושי</option><option value="1" ${dlv===1?"selected":""}>קושי 1</option><option value="2" ${dlv===2?"selected":""}>קושי 2</option>${[3,4,5,6].map(n=>`<option value="${n}" ${dlv===n?"selected":""}>קושי ${n}</option>`).join("")}<option value="9" ${dlv===9?"selected":""}>ביטויים</option></select>
     <select id="dtopic"><option value="">כל הנושאים</option>${topics.map(t=>`<option ${t===dtopic?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
     <details><summary class="muted" style="min-height:44px;display:flex;align-items:center">להוסיף מילה או ביטוי משלך</summary>
-     <label class="f">בספרדית<input id="nes" lang="es" dir="ltr"></label><label class="f">בעברית<input id="nhe"></label><button class="pri" id="nadd" style="margin-top:8px">להוסיף לחזרות</button></details>
+     <label class="f">בספרדית<input id="nes" lang="es" dir="ltr"></label><label class="f">בעברית<input id="nhe"></label><button class="pri" id="nadd" style="margin-top:8px">להוסיף לכרטיסיות</button></details>
+    ${out.length?`<details id="dout"><summary class="muted" style="min-height:44px;display:flex;align-items:center">משפטים שיצאו מהכרטיסיות (${out.length})</summary><p class="muted" style="margin:0">לחיצה על מילה מוסיפה רק אותה.</p>${out.map(x=>`<div class="story" style="padding:0 12px">${lineHTMLw(x.es,x.he,`data-lo="${esc(x.id)}"`)}</div>`).join("")}</details>`:""}
     <div class="list">${list.slice(0,300).map(it=>{ const m=mastery(it); return `<div class="it"><button class="ghost icon" data-say="${esc(it.id)}" style="padding:4px">${SPK}</button><div><div class="es" lang="es" style="font-size:17px">${esc(it.es)}</div><div class="muted">${esc(it.he)}</div></div><div><div class="mbar"><i style="width:${m}%"></i></div><small class="muted">${S.cards[it.id+"|r"]?m+"%":G.met[G.lang]?.[it.id]?"פגשת":"חדש"}</small></div></div>`; }).join("")}</div>${list.length>300?`<p class="muted">מוצגות 300 ראשונות. אפשר לחפש.</p>`:""}`;
   const q=v.querySelector("#dq"); q.oninput=e=>{ dq=e.target.value; const pos=q.selectionStart; openDict(); const n=$("dq"); n.focus(); n.setSelectionRange(pos,pos); };
   v.querySelector("#dlv").onchange=e=>{ dlv=+e.target.value; openDict(); };
   v.querySelector("#dtopic").onchange=e=>{ dtopic=e.target.value; openDict(); };
   v.querySelectorAll("[data-say]").forEach(b=>b.onclick=()=>{ const it=itemById(b.dataset.say); it&&say(it.es); });
+  wireWords(v,"סיפור"); v.querySelectorAll("[data-lo] [data-hear]").forEach(h=>h.onclick=()=>{ const b=h.closest(".sent"); b.classList.toggle("open"); say(b.dataset.lineEs); });
   v.querySelector("#nadd").onclick=()=>{ addCustom(v.querySelector("#nes").value,v.querySelector("#nhe").value,"שלי"); openDict(); };
 }
 
@@ -1515,7 +1573,8 @@ Hablá como una persona real de Argentina en una charla cotidiana: frases simple
 Si podés, usá alguna de las palabras del día: ${focusEsList().join(" | ")}
 ${FIX_ASK}
 Respondé SOLO JSON, en este orden: {"better":"","fix":"","reply":"tu respuesta, 1-2 oraciones cortas, rioplatense, cálida","he":"traducción al hebreo de reply"}`,{modelTier:"default",cache:false});
-    return {...await goodFix(text,r,ctxEs), reply:String(r.reply||"").trim()||"¡Qué bueno!", he:String(r.he||"")}; }
+    const fx=await goodFix(text,r,ctxEs); if(!fx.fix&&!fx.better) said(text); heard(r.reply);
+    return {...fx, reply:String(r.reply||"").trim()||"¡Qué bueno!", he:String(r.he||"")}; }
     catch(e){ if(e&&e.code==="not_granted") sample=null; } }
   return {fix:"", better:norm(model||"")===norm(text)?"":(model||""), reply:"¡Qué bueno! Gracias por contarme.", he:"איזה יופי! תודה שסיפרת."};
 }
@@ -1562,7 +1621,7 @@ function openListen(kind){
       <div class="row"><button class="pri" id="lplay">▶ להאזין</button><div class="chips" style="margin:0">${[[0.8,"לאט"],[1,"רגיל"],[1.15,"מהיר"]].map(([r,h])=>`<button data-rate="${r}" aria-pressed="${rate==r}">${h}</button>`).join("")}</div></div>
       <div id="lnow" class="muted" style="min-height:22px"></div>
       ${st.heard?`<div class="col">${x.qs.map((q,qi)=>{ const ord=st["o"+qi]||(st["o"+qi]=shuffle([0,1,2])); const a=st.q[qi]; return `<h3>${esc(q.q)}</h3>${ord.map(i=>`<button class="choice wide ${a!=null?(i===0?"right":a===i?"wrongx":""):""}" data-q="${qi}:${i}" ${a!=null?"disabled":""}>${esc(q.opts[i])}</button>`).join("")}`; }).join("")}</div>`:`<p class="muted">קודם מקשיבים. השאלות יופיעו אחרי ההאזנה.</p>`}
-      ${allQ?`<details id="ltr" ${st.tr?"open":""}><summary style="min-height:44px;display:flex;align-items:center"><b>📜 תמליל</b></summary>${x.lines.map(([w,es,he],i)=>`<div class="row" style="flex-wrap:nowrap;align-items:start"><button class="sent" data-ls="${i}"><small class="muted" lang="es">${esc(nm(w))}</small><span class="es" lang="es">${esc(es)}</span><div class="he">${esc(he)}</div></button><button class="ghost" data-ladd="${i}" aria-label="להוסיף לחזרות" style="padding:6px;font-weight:700">+</button></div>`).join("")}</details>`:""}
+      ${allQ?`<details id="ltr" ${st.tr?"open":""}><summary style="min-height:44px;display:flex;align-items:center"><b>📜 תמליל</b></summary><p class="muted" style="margin:0">לחיצה על מילה מראה את התרגום, ומשם אפשר להוסיף אותה לכרטיסיות.</p>${x.lines.map(([w,es,he],i)=>lineHTMLw(es,he,`data-ls="${i}"`,nm(w))).join("")}</details>`:""}
       ${allQ&&x.ask?`<h3>${esc(ART.NPCS[x.ask.who].name)} שואל/ת אותך:</h3>${sayBlock(ART.NPCS[x.ask.who].draw(),x.ask.es,x.ask.he,false)}
         ${st.reply?`<div class="chat"><div class="msg me"><div lang="es" dir="auto">${esc(st.reply)}</div>${st.fix?`<div class="fix">${esc(st.fix)}</div>`:""}${st.better?`<div class="fix"><span class="muted">אפשר גם:</span> <b lang="es" dir="ltr">${esc(st.better)}</b></div>`:""}</div>${st.resp?`<div class="msg them"><div class="who" lang="es">${esc(ART.NPCS[x.ask.who].name)}</div><div lang="es" dir="ltr">${esc(st.resp)}</div><div class="tr">${esc(st.respHe||"")}</div><button class="ghost" id="lrtr" style="padding:2px 10px;min-height:36px;font-size:14px">תרגום</button></div>`:`<div class="msg them"><div class="muted">…</div></div>`}</div>`
         :`<p class="muted"><button class="ghost" id="lhint" style="padding:4px 10px;font-size:14px">רמז</button></p><div class="composer">${canListen()?`<button class="icon" id="lmic" aria-label="לדבר">${MIC}</button>`:""}<input id="lin" lang="es" dir="auto" placeholder="Escribí acá…" autocomplete="off"><button class="pri" id="lsend">שלח</button></div>${canListen()?"":`<p class="muted kbtip">${KB_TIP}</p>`}`}`:""}`;
@@ -1577,8 +1636,8 @@ function openListen(kind){
       if(tok===me&&!st.heard){ st.heard=1; saveG(); draw(root); } else if(tok===me){ const now=root.querySelector("#lnow"); if(now) now.textContent=""; } };
     root.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ const [qi,i]=b.dataset.q.split(":").map(Number); if(st.q[qi]!=null) return; st.q[qi]=i; if(i===0) earn(3,b); else toast("התשובה הנכונה: "+x.qs[qi].opts[0]); if(st.q.filter(a=>a!=null).length===x.qs.length){ bump("f",8); } saveG(); draw(root); });
     root.querySelector("#ltr")?.addEventListener("toggle",e=>{ st.tr=e.target.open?1:0; });
-    root.querySelectorAll("[data-ls]").forEach(b=>b.onclick=()=>{ b.classList.toggle("open"); say(x.lines[+b.dataset.ls][1],{rate,who:x.lines[+b.dataset.ls][0]}); });
-    root.querySelectorAll("[data-ladd]").forEach(b=>b.onclick=()=>{ const l=x.lines[+b.dataset.ladd]; addCustom(l[1],l[2],kind==="radio"?"רדיו":"מאטה"); });
+    wireWords(root,kind==="radio"?"רדיו":"מאטה");
+    root.querySelectorAll("[data-ls]").forEach(b=>b.querySelector("[data-hear]").onclick=()=>{ b.classList.toggle("open"); say(x.lines[+b.dataset.ls][1],{rate,who:x.lines[+b.dataset.ls][0]}); });
     root.querySelector("#lrtr")?.addEventListener("click",e=>e.target.closest(".msg").classList.toggle("open"));
     root.querySelector("#lhint")?.addEventListener("click",e=>{ e.target.parentElement.innerHTML=`${esc(x.ask.hint)}<br><b lang="es" dir="ltr">${esc(x.ask.model)}</b>`; st.model=1; });
     const inp=root.querySelector("#lin");
@@ -1592,12 +1651,17 @@ function openListen(kind){
 }
 
 // ================= daily focus words (palabras del día) =================
+// words from the island that wait for a card: the ones she asked for, then the ones she got right in games, then the ones she keeps hearing
+function metWords(unseen){ const met=G.met[G.lang]||{}, r=it=>{ const e=expo(it.id); return (e.want?1000:0)+(e.n||0)*4+(e.seen||0)+(met[it.id]?2:0)-(it.l||1)*.5; }; return unseen.filter(it=>{ const e=G.exp?.[G.lang]?.[it.id]; return met[it.id]||e&&(e.want||e.n||e.seen>1); }).map(it=>[it,r(it)]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]); }
+// n more new words into today's set: from the island first, then the same topic, then the easiest
+function addNew(n){ const f=focusToday(), un=items().filter(it=>!S.cards[it.id+"|r"]), wait=f.nw.filter(id=>!S.cards[id+"|r"]&&!(sess&&(sess.queue.includes(id+"|r")||sess.cur===id+"|r"))), rest=un.filter(it=>!f.nw.includes(it.id)&&!(sess&&sess.queue.includes(it.id+"|r"))), met=metWords(rest).slice(0,Math.ceil(n/2)), pool=met.concat(rest.filter(it=>!met.includes(it)).sort((a,b)=>(a.l||1)-(b.l||1)||(b.t===f.theme)-(a.t===f.theme)));
+  const out=wait.concat(pool.map(it=>it.id)).slice(0,n); for(const id of out) if(!f.nw.includes(id)) f.nw.push(id); saveG(); return out; }
 function focusToday(){
   const k=dayKey(Date.now());
-  if(G.focus&&G.focus.day===k&&G.focus.lang===G.lang) return G.focus;
+  if(G.focus&&G.focus.day===k&&G.focus.lang===G.lang&&G.focus.nw.concat(G.focus.rv).every(studies)) return G.focus;
   const N=S.settings.newPerDay||10, all=items();
   const unseen=all.filter(it=>!S.cards[it.id+"|r"]);
-  const metU=unseen.filter(it=>G.met[G.lang]?.[it.id]).slice(0,Math.min(3,N));
+  const metU=metWords(unseen).slice(0,Math.ceil(N/2));
   let nw=metU.map(it=>it.id), theme="";
   const rest=unseen.filter(it=>!nw.includes(it.id));
   if(rest.length){ const lv=Math.min(...rest.map(it=>it.l||1)); const atLv=rest.filter(it=>(it.l||1)===lv);
@@ -1605,7 +1669,7 @@ function focusToday(){
     const topics=Object.entries(byT).sort((a,b)=>b[1].length-a[1].length);
     for(const [t,arr] of topics){ if(nw.length>=N) break; if(!theme) theme=t; for(const it of arr){ if(nw.length>=N) break; nw.push(it.id); } } }
   const now=Date.now(), eod=dayAt(now,1);
-  const rv=[...new Set(Object.keys(S.cards).filter(c=>(S.cards[c].ivl||S.cards[c].lapses)&&S.cards[c].due<eod).sort((a,b)=>S.cards[a].due-S.cards[b].due).map(c=>c.split("|")[0]))].filter(id=>itemById(id)&&!nw.includes(id)).slice(0,8);
+  const rv=[...new Set(Object.keys(S.cards).filter(c=>(S.cards[c].ivl||S.cards[c].lapses)&&S.cards[c].due<eod&&!mastered(S.cards[c])).sort((a,b)=>S.cards[a].due-S.cards[b].due).map(c=>c.split("|")[0]))].filter(id=>itemById(id)&&!nw.includes(id)).slice(0,8);
   G.focus={day:k, lang:G.lang, theme, nw, rv, hits:{}}; saveG(); return G.focus;
 }
 function focusItems(){ const f=focusToday(); return f.nw.concat(f.rv).map(id=>itemById(id)).filter(Boolean); }
@@ -2084,7 +2148,7 @@ const wordAt = (t,w) => { for(let i=t.indexOf(w);i>=0;i=t.indexOf(w,i+1)) if(!/[
 const heWords = t => t.replace(/\(.*?\)/g,"").split(/[\/,]/).map(x=>x.trim()).filter(Boolean);
 const sameMeaning = (a,b) => { const A=heWords(a.he), B=heWords(b.he); return A.some(x=>B.some(y=>x===y||x.replace(/^ה/,"")===y.replace(/^ה/,""))); };
 // wrong answers from the same subject, never a second right one
-function decoys(it,n,ok=()=>true){ const P=shuffle(L.vocab.concat(L.deck)).filter(x=>x.id!==it.id&&x.he&&!sameMeaning(x,it)&&!!x.w===!!it.w&&ok(x)); const out=[]; for(const x of P.filter(x=>x.t===it.t).concat(P.filter(x=>x.t!==it.t))){ if(out.length>=n) break; if(!out.some(y=>sameMeaning(x,y))) out.push(x); } return out; }
+function decoys(it,n,ok=()=>true){ const P=shuffle(L.vocab.concat(L.deck)).filter(x=>x.id!==it.id&&x.he&&!sameMeaning(x,it)&&!!x.w===!!(it.w||it.wd)&&ok(x)); const out=[]; for(const x of P.filter(x=>x.t===it.t).concat(P.filter(x=>x.t!==it.t))){ if(out.length>=n) break; if(!out.some(y=>sameMeaning(x,y))) out.push(x); } return out; }
 function examWords(){ const st=lvState(), W=Object.keys(S.cards).filter(k=>k.endsWith("|r")&&mastered(S.cards[k])).map(k=>[itemById(k.split("|")[0]),mig(S.cards[k]).m]).filter(x=>x[0]&&x[0].he).sort((a,b)=>b[1]-a[1]);
   const n=Math.min(W.length,clamp(W.filter(x=>x[1]>(st.at||0)).length,5,8)), miss=W.map(x=>x[0]).filter(x=>(st.miss||[]).includes(x.id)).slice(0,n), rest=shuffle(W.map(x=>x[0]).filter(x=>!miss.includes(x)).slice(0,Math.max(n,Math.round(n*1.6)))); return shuffle(miss.concat(rest).slice(0,n)); }
 function examQ(it,i){
@@ -2123,7 +2187,7 @@ function openLevels(){
   openSheet("הרמה שלי", `<div class="lvhead"><div class="badge">${p.lv}</div><div><div class="es" lang="es" style="font-size:24px">${esc(lvTitle(p.lv))}</div><div class="muted">${esc(lvHe(p.lv))}</div></div></div>${lvBarHTML(p)}
     ${examReady()?`<button class="pri big" id="exgo">🎓 לבוחן של רמה ${p.lv+1}</button>`:""}<p style="margin:6px 0"><b>${examReady()?`יש לך מספיק מילים לרמה ${p.lv+1}. נשאר רק הבוחן.`:`עוד ${p.left} מילים לרמה ${p.lv+1}, ואז בוחן קצר.`}</b> ${p.warm?`<span class="muted">${p.warm} מילים כבר בדרך (הפס הבהיר).</span>`:""}</p>
     <div class="qcard"><b>🎁 ברמה ${p.lv+1}: ${esc(next.gift)}</b><small class="muted">${esc(next.d)}</small></div>
-    <p class="muted">מילה נספרת כשהיא מגיעה ל־8 נקודות: קל נותן 3, זכרתי 2, קשה 1, ושכחתי מוריד 2. רמה שהגעת אליה לא יורדת אף פעם, גם אם מילים נחלשות.</p>
+    <p class="muted">מילה נספרת כשהיא מגיעה ל־8 נקודות: קל נותן 3, זכרתי 2, קשה 1, ושכחתי מוריד 2. תשובה נכונה במשחקים או מילה שכתבת נכון בשיחה נותנות עוד 1, פעם ביום. מילה שסימנת כמוכרת נספרת מיד. רמה שהגעת אליה לא יורדת אף פעם, גם אם מילים נחלשות.</p>
     <button class="pri big" id="lvstudy">לחזק מילים עכשיו</button>
     ${near.length?`<h3>הכי קרובות להיספר</h3><div class="list">${near.map(([it,c])=>`<div class="it"><button class="ghost icon" data-ln="${esc(it.id)}" style="padding:4px" aria-label="להשמיע">${SPK}</button><div><div class="es" lang="es" style="font-size:17px">${esc(it.es)}</div><div class="muted">${esc(it.he)}</div></div><small class="muted" style="text-align:center">${score(c)}/${GOAL} נק׳<br>${c.due<=dayAt(Date.now(),1)?"היום":fmtGap(c.due-Date.now())}</small></div>`).join("")}</div>`:""}
     <h3>כל הרמות</h3><div class="col">${LV().list.map((x,i)=>{ const lv=i+1, got=lv<=p.lv, nx=lv===p.lv+1; return `<div class="lvrow ${got?"got":""} ${nx?"nx":""}"><span class="lvn">${lv}</span><div><b lang="es">${esc(x.t)}</b> <span class="muted">${esc(x.he)}</span><br><small>${got||nx?(x.gift?esc(x.gift):"ההתחלה שלך"):"הפתעה"}</small></div><small class="muted">${got?"✓":lvNeed(lv)+" ⭐"}</small></div>`; }).join("")}<p class="muted">אחרי רמה 10 ממשיכים: כל ${LV().after} מילים עוד רמה ותיבת מטבעות.</p></div>
@@ -2199,7 +2263,7 @@ function openIslander(a){
       <h3>${help?"איך אומרים את זה?":"מה מתאים לענות?"}</h3><div class="col">${opts.map((o,i)=>`<button class="choice wide" data-io="${i}"><span class="es" lang="es" dir="ltr" style="font-size:18px">${esc(o.t)}</span></button>`).join("")}</div><div id="ires"></div>`;
     gift=null; wireSay(root,line[0]); if(S.settings.autoplay) say(line[0],{who:a.key});
     root.querySelectorAll("[data-io]").forEach(b=>b.onclick=()=>{ const o=opts[+b.dataset.io]; if(!o.ok){ miss++; b.classList.add("wrongx"); toast(W.helpNo[1]); return; }
-      root.querySelectorAll("[data-io]").forEach(x=>x.disabled=true); b.classList.add("right"); if(help) meet(q.t.id); const d=gday(); d.isl=(d.isl||0)+1; if(d.isl<=12) earn(miss?1:2,b); saveG(); const r=help?rnd(W.helpOk):st.r; turnN++;
+      root.querySelectorAll("[data-io]").forEach(x=>x.disabled=true); b.classList.add("right"); if(help){ if(miss) meet(q.t.id); else credit(q.t.id); } const d=gday(); d.isl=(d.isl||0)+1; if(d.isl<=12) earn(miss?1:2,b); saveG(); const r=help?rnd(W.helpOk):st.r; turnN++;
       root.querySelector("#ires").innerHTML=`<div class="msg them open" style="margin-top:10px"><div class="who" lang="es">${esc(a.name)}</div><div lang="es" dir="ltr">${esc(r[0])}</div><div class="tr">${esc(r[1])}</div></div><div class="row" style="margin-top:10px"><button class="pri" id="imore">עוד קצת לדבר</button><button id="ibye">להמשיך להסתובב</button></div>`;
       say(help?o.t+". "+r[0]:r[0],{who:a.key}); root.querySelector("#imore").onclick=()=>draw(root); root.querySelector("#ibye").onclick=closeSheet; root.querySelector("#ires").scrollIntoView({block:"nearest"}); }); };
   openSheet(a.name, "", draw, ()=>{ if(turnN&&a.el.isConnected){ pop(a,"❤️"); act(a.el,"jump"); } });
@@ -2231,7 +2295,7 @@ function openEvent(){
     root.innerHTML=`<div class="progress"><i style="width:${100*n/N}%"></i></div><div class="say"><div class="who">${a.svg}</div><div class="txt">${audio?`<b>מה שמעת?</b><div class="row" style="margin-top:6px"><button class="pri icon" id="ehear">${SPK} להשמיע שוב</button></div>`:`<div class="muted">איך אומרים בספרדית</div><div style="font-size:24px;font-weight:700">${esc(q.t.he)}</div>`}</div></div><div class="col" style="margin-top:12px">${q.opts.map(o=>`<button class="choice wide" data-eo="${esc(o.id)}">${audio?`<span style="font-size:18px">${esc(o.he)}</span>`:`<span class="es" lang="es" dir="ltr" style="font-size:19px">${esc(o.es)}</span>`}</button>`).join("")}</div>`;
     if(audio){ say(q.t.es,{who:a.key}); root.querySelector("#ehear").onclick=()=>say(q.t.es,{who:a.key}); }
     root.querySelectorAll("[data-eo]").forEach(b=>b.onclick=()=>{ if(b.dataset.eo!==q.t.id){ miss++; b.classList.add("wrongx"); const w=q.opts.find(x=>x.id===b.dataset.eo); toast(`${ltr(w.es)} = ${w.he}`); return; }
-      root.querySelectorAll("[data-eo]").forEach(x=>x.disabled=true); b.classList.add("right"); meet(q.t.id); if(!miss) good++; sfx("star"); if(!audio) say(q.t.es,{who:a.key}); toast(`${ltr(q.t.es)} = ${q.t.he}`); n++; setTimeout(()=>{ if(root.contains(b)) ask(root); },1100); }); };
+      root.querySelectorAll("[data-eo]").forEach(x=>x.disabled=true); b.classList.add("right"); if(miss) meet(q.t.id); else credit(q.t.id); if(!miss) good++; sfx("star"); if(!audio) say(q.t.es,{who:a.key}); toast(`${ltr(q.t.es)} = ${q.t.he}`); n++; setTimeout(()=>{ if(root.contains(b)) ask(root); },1100); }); };
   const end=root=>{ const first=!d.ev; d.ev=1; G.stamps=G.stamps||{}; G.stamps[e.id]=(G.stamps[e.id]||0)+(first?1:0); const all=!G.album&&L.events.every(x=>G.stamps[x.id]); if(all) G.album=1; saveG(); confetti(60); sfx("level"); bump("f",12);
     root.innerHTML=`<div class="evt" style="--c:${e.c[0]}"><span class="stampin">${e.s}</span><h2 class="es" lang="es">¡Bravo!</h2><p>${good} מתוך ${N} בניסיון ראשון. ${first?"החותמת באלבום!":""}</p></div>${all?`<div class="task">🏆 האלבום מלא! קיבלת 100 מטבעות.</div>`:""}${stampsHTML()}<button class="pri big" id="eok">לחזור לחגיגה</button>`; root.querySelector("#eok").onclick=()=>{ closeSheet(); doEmote("baile"); }; earn((first?8:2)+(all?100:0),root.querySelector(".stampin")); say("¡Bravo!"); };
   openSheet(e.he, "", intro);
@@ -2263,7 +2327,7 @@ function openMemo(){ let cards=[], open=[], done=0, moves=0, lock=false;
   const draw=root=>{ root.innerHTML=`${sayBlock(ART.NPCS.coco.draw(),...(done>=6?L.memo.end:L.memo.hi),false)}<div class="memo">${cards.map((c,i)=>{ const up=open.includes(i)||c.ok; return `<button data-mc="${i}" class="${up?"up":""} ${c.ok?"ok":""}" ${c.ok?"disabled":""} aria-label="${up?esc(c.t):"קלף הפוך"}">${up?`<span ${c.k==="es"?'lang="es" class="es"':""}>${esc(c.t)}</span>`:"🍥"}</button>`; }).join("")}</div><p class="muted">זוג = מילה בספרדית והתרגום שלה · ${moves} ניסיונות</p>${done>=6?`<button class="pri big" id="magain">עוד סיבוב</button>`:""}`;
     wireSay(root,L.memo.hi[0]); root.querySelector("#magain")?.addEventListener("click",()=>{ deal(); draw(root); });
     root.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.mc; if(lock||open.includes(i)) return; sfx("pop"); open.push(i); const c=cards[i]; if(c.k==="es") say(c.t,{who:"coco"}); if(open.length<2) return draw(root); moves++; const [a,z]=open.map(j=>cards[j]);
-      if(a.id===z.id){ a.ok=z.ok=true; open=[]; done++; meet(a.id); draw(root); sfx("star"); if(done>=6){ const d=gday(); d.memo=(d.memo||0)+1; saveG(); bump("f",12); confetti(50); earn(d.memo<=3?6:1,root.querySelector("#magain")); setTimeout(()=>say(L.memo.end[0],{who:"coco"}),900); } }
+      if(a.id===z.id){ a.ok=z.ok=true; open=[]; done++; credit(a.id); draw(root); sfx("star"); if(done>=6){ const d=gday(); d.memo=(d.memo||0)+1; saveG(); bump("f",12); confetti(50); earn(d.memo<=3?6:1,root.querySelector("#magain")); setTimeout(()=>say(L.memo.end[0],{who:"coco"}),900); } }
       else { lock=true; draw(root); setTimeout(()=>{ open=[]; lock=false; if(root.querySelector(".memo")) draw(root); },1300); } }); };
   deal(); openSheet("Memotest: משחק הזיכרון","",root=>{ draw(root); if(S.settings.autoplay) say(L.memo.hi[0],{who:"coco"}); }); }
 
@@ -2286,21 +2350,21 @@ function openTarjetas(){ let Q=[], N=0, known=0, first=0, again=new Set();
   const card=root=>{ if(!Q.length) return gameEnd(root,`${N} מילים, ${first} מהן ידעת מיד.`,"tarj",()=>start(root)); const q=Q[0]; let up=false;
     root.innerHTML=`<div class="chips">${[["es","ספרדית ← עברית"],["he","עברית ← ספרדית"],["mix","מעורבב"]].map(([k,t])=>`<button data-gd="${k}" aria-pressed="${(G.gdir||"es")===k}">${t}</button>`).join("")}</div>${srcHTML()}<div class="progress"><i style="width:${100*known/N}%"></i></div>
       <button class="flipc" id="fl" aria-label="להפוך את הקלף"><span class="in"><span class="side f">${q.es?`<span class="es" lang="es" dir="ltr">${esc(q.it.es)}</span><small>מה זה בעברית?</small>`:`<span>${esc(q.it.he)}</span><small>איך אומרים בספרדית?</small>`}</span><span class="side b">${q.es?`<span>${esc(q.it.he)}</span>`:`<span class="es" lang="es" dir="ltr">${esc(q.it.es)}</span>`}<small>${q.es?`<bdi lang="es">${esc(q.it.es)}</bdi>`:esc(q.it.he)}</small></span></span></button>
-      <div id="fb"><p class="muted" style="text-align:center">נזכרים בלב, ואז לוחצים על הקלף</p></div><p class="muted" style="text-align:center">המשחק לא משנה את הניקוד של המילים בבית התה.</p>`;
+      <div id="fb"><p class="muted" style="text-align:center">נזכרים בלב, ואז לוחצים על הקלף</p></div><p class="muted" style="text-align:center">מילה שידעת מיד מקבלת נקודה בבית התה, פעם ביום.</p>`;
     if(q.es) say(q.it.es); wireSrc(root,()=>start(root)); root.querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>{ G.gdir=b.dataset.gd; saveG(); start(root); });
     root.querySelector("#fl").onclick=()=>{ if(up){ say(q.it.es); return; } up=true; sfx("pop"); root.querySelector("#fl").classList.add("up"); meet(q.it.id); say(q.it.es);
       root.querySelector("#fb").innerHTML=`<div class="row" style="flex-wrap:nowrap;margin-top:12px"><button id="fno" style="flex:1;min-height:56px">עוד לא, תחזירי</button><button class="pri" id="fyes" style="flex:1;min-height:56px">ידעתי!</button></div>`;
-      root.querySelector("#fyes").onclick=()=>{ Q.shift(); known++; if(!again.has(q.it.id)) first++; sfx("star"); card(root); }; root.querySelector("#fno").onclick=()=>{ Q.shift(); again.add(q.it.id); Q.splice(Math.min(3,Q.length),0,q); card(root); }; }; };
+      root.querySelector("#fyes").onclick=()=>{ Q.shift(); known++; if(!again.has(q.it.id)){ first++; credit(q.it.id); } sfx("star"); card(root); }; root.querySelector("#fno").onclick=()=>{ Q.shift(); again.add(q.it.id); Q.splice(Math.min(3,Q.length),0,q); card(root); }; }; };
   openSheet("כרטיסיות","",start); }
 // drag each word onto its translation; tapping one and then the other works too
 function openArrastrar(){ const ROUNDS=3; let r=0, miss=0, W=[];
   const start=root=>{ r=0; miss=0; W=gameWords(15); round(root); };
-  const round=root=>{ const P=W.slice(r*5,r*5+5); if(r>=ROUNDS||P.length<2) return gameEnd(root,`${Math.min(W.length,ROUNDS*5)} מילים, ${miss} טעויות.`,"arr",()=>start(root)); const esFirst=r%2===0, A=shuffle(P), B=shuffle(P), txt=(x,es)=>es?`<span class="es" lang="es" dir="ltr">${esc(x.es)}</span>`:`<span dir="rtl">${esc(x.he)}</span>`; let left=P.length, sel=null;
+  const round=root=>{ const P=W.slice(r*5,r*5+5); if(r>=ROUNDS||P.length<2) return gameEnd(root,`${Math.min(W.length,ROUNDS*5)} מילים, ${miss} טעויות.`,"arr",()=>start(root)); const esFirst=r%2===0, A=shuffle(P), B=shuffle(P), txt=(x,es)=>es?`<span class="es" lang="es" dir="ltr">${esc(x.es)}</span>`:`<span dir="rtl">${esc(x.he)}</span>`; let left=P.length, sel=null; const bad=new Set();
     root.innerHTML=`${srcHTML()}<div class="progress"><i style="width:${100*r/ROUNDS}%"></i></div><p class="muted">גררי כל מילה ${esFirst?"בספרדית לתרגום שלה":"בעברית למילה בספרדית"}. אפשר גם ללחוץ על אחת ואז על השנייה.</p><div class="unir" dir="ltr"><div>${A.map(x=>`<button class="ficha" data-a="${esc(x.id)}">${txt(x,esFirst)}</button>`).join("")}</div><div>${B.map(x=>`<button class="hueco" data-b="${esc(x.id)}">${txt(x,!esFirst)}</button>`).join("")}</div></div>`;
     wireSrc(root,()=>start(root)); const pick=el=>{ sel?.classList.remove("sel"); sel=el; el?.classList.add("sel"); };
     const drop=(a,b)=>{ pick(null); a.style.transform=""; if(!b||b.classList.contains("ok")) return; const it=P.find(x=>x.id===a.dataset.a), to=P.find(x=>x.id===b.dataset.b);
-      if(it!==to){ miss++; sfx("pop"); b.classList.add("wrongx"); setTimeout(()=>b.classList.remove("wrongx"),500); toast(`${ltr(to.es)} = ${to.he}`); return; }
-      a.classList.add("ok"); a.disabled=true; b.classList.add("ok"); b.innerHTML=txt(it,true)+txt(it,false); meet(it.id); sfx("star"); say(it.es,{who:"zoe"}); if(!--left){ r++; setTimeout(()=>root.contains(b)&&round(root),1300); } };
+      if(it!==to){ miss++; sfx("pop"); b.classList.add("wrongx"); setTimeout(()=>b.classList.remove("wrongx"),500); bad.add(it.id); toast(`${ltr(to.es)} = ${to.he}`); return; }
+      a.classList.add("ok"); a.disabled=true; b.classList.add("ok"); b.innerHTML=txt(it,true)+txt(it,false); if(bad.has(it.id)) meet(it.id); else credit(it.id); sfx("star"); say(it.es,{who:"zoe"}); if(!--left){ r++; setTimeout(()=>root.contains(b)&&round(root),1300); } };
     root.querySelectorAll(".ficha").forEach(a=>{ let d=null; a.onpointerdown=e=>{ if(a.disabled) return; d={x:e.clientX,y:e.clientY,on:false}; a.setPointerCapture(e.pointerId); if(esFirst) say(P.find(x=>x.id===a.dataset.a).es,{who:"zoe"}); };
       const over=e=>[...root.querySelectorAll(".hueco:not(.ok)")].find(b=>{ const q=b.getBoundingClientRect(); return e.clientX>q.left-8&&e.clientX<q.right+8&&e.clientY>q.top-4&&e.clientY<q.bottom+4; });
       a.onpointermove=e=>{ if(!d) return; const x=e.clientX-d.x, y=e.clientY-d.y; if(!d.on&&Math.hypot(x,y)<6) return; d.on=true; a.classList.add("drag"); a.style.transform=`translate(${x}px,${y}px)`; const o=over(e); root.querySelectorAll(".hueco").forEach(b=>b.classList.toggle("over",b===o)); };
@@ -2358,10 +2422,10 @@ function start(d){
   const ga=gardenAlerts(); if(ga) setTimeout(()=>toast(ga[0]),4200);
   for(const o of (L.obras||[])){ const st=G.obras?.[o.id]; if(st&&st.st==="building"&&Date.now()>=st.until){ setTimeout(()=>toast("🔨 רמון סיים לבנות את "+o.he+"! לכי לראות"),6500); break; } } }
   if(!pet()){ enterRoom("map",true); openCreator(true); } else { enterRoom(d&&d.room||"home", true); greetDay(); }
-  G.last=Date.now(); saveG(); initCaps(); initCloud();
+  G.last=Date.now(); moveCards(); saveG(); initCaps(); initCloud();
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 function greetDay(){ if(needWelcome()) setTimeout(()=>{ if(!$("sheet").classList.contains("on")&&needWelcome()) openWelcome(went=>{ if(!went) levelCheck(); }); },500); else setTimeout(levelCheck,1200); }
 function wake(){ if(!pet()) return; decay(); const nm=phoneDaily(); questsTick(); renderHud(); drawPet(); if(needWelcome()&&!$("sheet").classList.contains("on")) greetDay(); else if(nm) toast("📱 "+nm+" הודעות חדשות בטלפון"); else { const ga=gardenAlerts(); if(ga) toast(ga[0]); } }
-window.__mm={walkHouse,goSite:id=>goSite(getRoom("map").spots.find(s=>s.id===id)),travel,islandState:()=>({pet:petPos,sail,walking:!!trip,mision:G.mision,cam:camAt}),openAlquiler,openJuegos,openTarjetas,openArrastrar,openHelado,openGranja,openFaro,gameWords,seat:()=>seat,migrateHouse,newMision,levelCheck,exam:()=>openExam.q,news,goTo,openExam,examReady,examQ,quizSentence,mastered,itemById,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,tapFurn,openVinyl,openGuitar,openPiano,openBombo,openClock,openCalendar,openGlobe,openPicture,openPeces,openMirror,recStart,SND,FURN,WEAR,PRICES,objCall:()=>{nextCall=0;return objCall();},garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
+window.__mm={studies,credit,said,heard,wordOf,isSentence,items,addCustom,expo,moreNew,moveCards,focusToday,buildQueue,walkHouse,goSite:id=>goSite(getRoom("map").spots.find(s=>s.id===id)),travel,islandState:()=>({pet:petPos,sail,walking:!!trip,mision:G.mision,cam:camAt}),openAlquiler,openJuegos,openTarjetas,openArrastrar,openHelado,openGranja,openFaro,gameWords,seat:()=>seat,migrateHouse,newMision,levelCheck,openReview,openDict,openStories,openListen,exam:()=>openExam.q,news,goTo,openExam,examReady,examQ,quizSentence,mastered,itemById,playerLv,lvProgress,lvNeed,openLevels,openWelcome,openEvent,openMemo,openTesoro,doEmote,homeParty,closeLevelUp,partyOpen,eventToday,actors:()=>actors,chatter,tapActor,focusItems,toast,exportText,initCaps,closeSheet,openSettings,wake,RATE,room:()=>room,openFocus,focusToday,openPlot,openObras,openHost,openSongs,openStars,furnAct,tapFurn,openVinyl,openGuitar,openPiano,openBombo,openClock,openCalendar,openGlobe,openPicture,openPeces,openMirror,recStart,SND,FURN,WEAR,PRICES,objCall:()=>{nextCall=0;return objCall();},garden,openListen,openCook,openPaint,openQuest,questsTick,addPts,openPhone,openCmd,cmdParse:t=>cmdParse(t,CMD||cmdNew()),phoneDaily,G:()=>G,S:()=>S,sched,makeOrder,level,enterRoom,openFishing,openRamen,care,openShop,openReview,openStories,openChat,openDict,openCloset};
 }
