@@ -5,7 +5,7 @@ PKG=app.mochimundo.che; mkdir -p screens
 fail() { # says what was on the screen, so the log alone is enough to understand a failure
   echo "FAILED: $1"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; adb exec-out screencap -p > screens/failed.png
   for f in $(ls -t screens/*.xml 2>/dev/null | head -1); do echo "on screen ($f):"; grep -oE '(text|content-desc)="[^"]+"' "$f" | head -60; done
-  adb logcat -d | grep -E "Capacitor|CONSOLE|chromium|ANR in|FATAL EXCEPTION" | tail -80; exit 1; }
+  adb logcat -d > screens/logcat.txt; grep -aE "$PKG|F DEBUG|F libc|chromium|[Kk]ill|died|ANR in|FATAL|Force stopping|webview" screens/logcat.txt | grep -avE "nativeloader|Capacitor: Handling" | cut -c1-260 | tail -140; exit 1; }
 grant() { adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb shell pm grant $PKG android.permission.RECORD_AUDIO; }
 opens() { # waits until the page shows the given text
   for i in $(seq 1 20); do sleep 4; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > screens/$1.xml

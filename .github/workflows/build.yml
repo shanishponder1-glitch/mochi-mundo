@@ -9,6 +9,7 @@ permissions:
 concurrency: build
 jobs:
   apk:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 21, cache: gradle }
       - name: Signing key
         id: key
         env:
@@ -56,7 +57,7 @@ jobs:
           script: bash test/emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screens, path: screens/ }
+        with: { name: 'screens-${{ matrix.n }}', path: screens/ }
       - name: Publish
         if: steps.key.outputs.signed == 'yes' && github.ref == 'refs/heads/main'
         env:
