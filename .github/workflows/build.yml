@@ -58,7 +58,7 @@ jobs:
         if: always()
         with: { name: screens, path: screens/ }
       - name: Publish
-        if: steps.key.outputs.signed == 'yes'
+        if: steps.key.outputs.signed == 'yes' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.0.${VERSION_CODE}" mochi-mundo.apk --title "Che, hablemos 1.0.${VERSION_CODE}" --notes "להתקנה בטלפון אנדרואיד. מתקינים מעל הגרסה הקודמת וההתקדמות נשארת."
