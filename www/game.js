@@ -539,8 +539,8 @@ function stairAt(k,side,doors){ const out=OUTDOOR.includes(k), W=390, H=690, box
   const put=(x,y,w,h)=>box.push([x/100*W-w/2,y/100*H-h/2,x/100*W+w/2,y/100*H+h/2]);
   for(const f of G.furn) if(f.room===k){ const z=furnSize(f); put(f.x,f.y,z,z+(f.b?36:0)); }
   for(const d of doors) put(d.side==="l"?10:d.side==="r"?90:d.x,d.y,78,118);
-  if(k==="sala"){ put(36,74,90,110); put(50,92,70,100); put(20,29,90,96); put(80,29,90,96); } if(k==="jardin") for(const [x,y] of PLOTS) put(x,y,66,96);
-  let best=null; for(const y of out?[46]:[48,62,74,86]) for(const x of side==="u"?[34,14,50,66,86]:[66,86,50,34,14]){ const l=x/100*W-38, r=l+76, t=y/100*H-52, b=t+104;
+  if(k==="sala"){ put(36,74,90,110); put(36,56,200,60); put(50,92,70,100); put(20,29,90,96); put(80,29,90,96); } if(k==="jardin") for(const [x,y] of PLOTS) put(x,y,66,96);
+  let best=null; for(const y of out?[46]:[48,62,75,89]) for(const x of side==="u"?[34,14,50,66,86]:[66,86,50,34,14]){ const l=x/100*W-38, r=l+76, t=y/100*H-52, b=t+104;
     const c=box.reduce((n,q)=>n+Math.max(0,Math.min(r,q[2])-Math.max(l,q[0]))*Math.max(0,Math.min(b,q[3])-Math.max(t,q[1])),0)+(y>50?500:0); if(!best||c<best[0]) best=[c,x,y]; }
   return [best[1],best[2]]; }
 function housePath(a,b){ const E=houseLinks(), from={[a]:a}, Q=[a]; while(Q.length&&!(b in from)){ const k=Q.shift(); for(const e of E){ const o=e[0]===k?e[1]:e[1]===k?e[0]:null; if(o&&!(o in from)){ from[o]=k; Q.push(o); } } } if(!(b in from)) return []; const out=[b]; while(out[0]!==a) out.unshift(from[out[0]]); return out; }
