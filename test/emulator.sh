@@ -5,16 +5,20 @@ PKG=app.mochimundo.che; mkdir -p screens
 fail() { # says what was on the screen, so the log alone is enough to understand a failure
   echo "FAILED: $1"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; adb exec-out screencap -p > screens/failed.png
   for f in $(ls -t screens/*.xml 2>/dev/null | head -1); do echo "on screen ($f):"; grep -oE '(text|content-desc)="[^"]+"' "$f" | head -60; done
-  adb logcat -d | grep -E "Capacitor|CONSOLE|chromium|ANR in|FATAL EXCEPTION" | tail -80; exit 1; }
+  adb logcat -d > screens/logcat.txt; grep -aE "$PKG|F DEBUG|F libc|chromium|[Kk]ill|died|ANR in|FATAL|Force stopping|webview" screens/logcat.txt | grep -avE "nativeloader|Capacitor: Handling" | cut -c1-260 | tail -140; exit 1; }
 grant() { adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb shell pm grant $PKG android.permission.RECORD_AUDIO; }
-opens() { # waits until the page shows the given text
-  for i in $(seq 1 20); do sleep 4; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > screens/$1.xml
-    if grep -q "$2" screens/$1.xml; then sleep 1; adb exec-out screencap -p > screens/$1.png; echo "$1: shows $2"; return 0; fi; done; return 1; }
+# On a freshly started emulator Google Play Services restarts itself, and Android then closes every app that uses its fonts,
+# this one too ("depends on provider com.google.android.gms/.fonts…"). Only that exact event is answered by opening the app again.
+gmskills() { adb logcat -d | grep -acE "Killing [0-9]+:$PKG/.*depends on provider com.google.android.gms"; }
+opens() { # waits until the page shows the given text ($3: the text after such a reopening; the daily greeting shows only once)
+  local seen want="$2"; seen=$(gmskills)
+  for i in $(seq 1 20); do sleep 4; if [ "$(gmskills)" -gt "$seen" ]; then seen=$(gmskills); echo "$1: closed by a Play Services restart, opening again"; adb shell am start -W -n $PKG/.MainActivity >/dev/null; want="${3:-$2}"; sleep 4; fi; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > screens/$1.xml
+    if grep -q "$want" screens/$1.xml; then sleep 1; adb exec-out screencap -p > screens/$1.png; echo "$1: shows $want"; return 0; fi; done; return 1; }
 adb install -r test.apk && grant && adb logcat -c || fail install
 adb shell am start -W -n $PKG/.MainActivity; opens first "ברוכה הבאה" || fail "game did not open"
 node test/device.mjs || fail "device checks"
 adb shell input keyevent HOME; sleep 4; adb shell ls -l /sdcard/Documents/MochiMundo || fail "no automatic backup"
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; opens welcome "היום באי" || fail "did not reopen"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; opens welcome "היום באי" "la heladera" || fail "did not reopen"
 node test/device.mjs again || fail "progress lost"
 opens again "la heladera" || fail "room did not show"
 if [ -f mochi-mundo.apk ]; then
