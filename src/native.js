@@ -230,17 +230,12 @@ function plan(now = Date.now()) {
     for (const d of [2, 4, 7, 14]) { const t = new Date(now); t.setDate(t.getDate() + d); t.setHours(17, 0, 0, 0); add(+t, "Te extraño…", `${pet.name} עצוב/ה ומתגעגע/ת אלייך`); }
   }
   kind = "garden"; go = "garden";
-  if (G.garden && G.house?.rooms?.includes("jardin")) {
-    const D = L.garden, first = {};
-    const put = (k, t) => { if (t > now && (!first[k] || t < first[k])) first[k] = t; };
-    for (const p of G.garden.plots) { if (!p.c) continue; const lw = p.lw || p.t0, ripe = p.t0 + D.crops[p.c].grow * HOUR;
-      if (lw + D.dry * HOUR < Math.min(now, ripe)) continue;
-      if (lw + D.thirsty * HOUR < ripe) put("thirsty", lw + D.thirsty * HOUR);
-      if (lw + D.dry * HOUR < ripe) put("dying", lw + (D.dry - 3) * HOUR); else { put("ripe", ripe); put("rot", ripe + (D.window - 4) * HOUR); } }
-    if (first.thirsty) add(first.thirsty, "¡Las plantas tienen sed!", "הצמחים בגינה צמאים");
-    if (first.dying) add(first.dying, "¡Las plantas se secan!", "הצמחים מתייבשים. אם לא משקים בקרוב הם ימותו", true);
-    if (first.ripe) add(first.ripe, "¡Hay verduras maduras!", "יש יבול בשל בגינה");
-    if (first.rot) add(first.rot, "¡Cosechá hoy!", "היבול בגינה עומד להירקב", true);
+  { const T = mm().gardenTimes(now);
+    if (T.thirsty) add(T.thirsty, "¡Las plantas tienen sed!", "הצמחים בגינה צמאים");
+    if (T.care) add(T.care, "Las plantas te necesitan", "צמח בגינה מבקש טיפול: דשן, ניקוי או גיזום");
+    if (T.dying) add(T.dying, "¡Las plantas se secan!", "הצמחים מתייבשים. אם לא משקים בקרוב הם ימותו", true);
+    if (T.ripe) add(T.ripe, "¡Hay verduras maduras!", "יש יבול בשל בגינה");
+    if (T.rot) add(T.rot, "¡Cosechá hoy!", "היבול בגינה עומד להירקב", true);
   }
   go = "home";
   for (const o of L.obras || []) { const s = G.obras?.[o.id]; if (s?.st === "building" && s.until > now) add(s.until, "¡Terminé la obra!", `רמון סיים לבנות את ${o.he}`); }

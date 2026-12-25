@@ -6,7 +6,7 @@
   "scripts": {
     "build": "esbuild src/native.js --bundle --minify-syntax --format=iife --target=chrome100 --outfile=www/native.js",
     "sync": "npm run build && cap sync android",
-    "test": "node test/smoke.mjs"
+    "test": "node test/run.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^9.0.0",

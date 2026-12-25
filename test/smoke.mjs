@@ -152,7 +152,7 @@ const vary = await p.evaluate(() => { __mm.closeSheet(); const L = LANGS.es, ids
 assert.deepEqual(vary, { ids: true, n: [true, true, true, true], same: true, fresh: true });
 // the house: what was fixed in the living room is furniture now, rooms are walked through one by one, any piece can move and be sat on
 const until = async (f, ms = 12000) => { for (let t = 0; t < ms; t += 80) { if (await p.evaluate(f)) return true; await sleep(80); } return false; };
-await p.evaluate(() => { __mm.closeSheet(); const G = __mm.G(); delete G.house.base; G.furn = G.furn.filter(f => !f.b); G.house.rooms = ["sala", "cocina", "dormitorio", "jardin"]; __mm.enterRoom("home", true); });
+await p.evaluate(() => { __mm.closeSheet(); const G = __mm.G(); delete G.house.base; G.furn = G.furn.filter(f => !f.b); G.house.rooms = ["sala", "cocina", "dormitorio", "jardin"]; delete G.house.pos; __mm.enterRoom("home", true); });
 assert.deepEqual(await p.evaluate(() => { __mm.migrateHouse(); return __mm.G().furn.filter(f => f.b).map(f => f.id + f.room).sort(); }), ["banaderasala", "camasala", "heladerasala", "juguetessala", "roperosala"]);
 await p.evaluate(() => { window.__seen = []; new MutationObserver(() => { const r = __mm.room(); if (__seen.at(-1) !== r) __seen.push(r); }).observe(document.querySelector("#spots"), { childList: true }); __mm.enterRoom("home-dormitorio", true); __mm.walkHouse("jardin"); });
 assert(await until(() => __mm.room() === "home-jardin"), "walked to the garden"); await sleep(1200); assert.deepEqual(await p.evaluate(() => __seen), ["home-dormitorio", "home", "home-cocina", "home-jardin"]); assert(!(await p.$("#ghost")));
