@@ -17,9 +17,6 @@ adb shell input keyevent HOME; sleep 4; adb shell ls -l /sdcard/Documents/MochiM
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; opens welcome "היום באי" || fail "did not reopen"
 node test/device.mjs again || fail "progress lost"
 opens again "la heladera" || fail "room did not show"
-# TEMPORARY: how often does the second opening fail, and what is on the screen then
-for n in 1 2 3 4 5 6 7 8; do adb shell am force-stop $PKG; adb shell pm clear $PKG; grant; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity >/dev/null; opens first "ברוכה הבאה" || { echo "ROUND $n first"; (fail round); continue; }
-  node test/device.mjs >/dev/null; adb shell input keyevent HOME; sleep 4; adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; opens welcome "היום באי" && echo "ROUND $n ok" || { echo "ROUND $n reopen"; (fail round); }; done
 if [ -f mochi-mundo.apk ]; then
   adb uninstall $PKG; adb install mochi-mundo.apk || fail "signed install"; grant
   adb shell am start -W -n $PKG/.MainActivity; opens signed "ברוכה הבאה" || fail "signed build did not open"
