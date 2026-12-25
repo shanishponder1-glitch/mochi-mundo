@@ -291,6 +291,19 @@ const sky = (a,b) => `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"
 const cloud = (x,y,s) => `<g transform="translate(${x} ${y}) scale(${s})" fill="#fff" opacity=".9"><ellipse cx="0" cy="0" rx="22" ry="12"/><ellipse cx="18" cy="-6" rx="16" ry="12"/><ellipse cx="34" cy="2" rx="16" ry="10"/></g>`;
 const sakura = (x,y,s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0 q-4 -40 4 -70 M2 -40 q14 -10 22 -24 M0 -30 q-14 -8 -22 -20" stroke="#7a4a3a" stroke-width="6" fill="none" stroke-linecap="round"/><g fill="#ffc4d6"><circle cx="-24" cy="-60" r="20"/><circle cx="6" cy="-82" r="24"/><circle cx="30" cy="-62" r="20"/><circle cx="-4" cy="-56" r="18"/></g><g fill="#ffdbe6"><circle cx="-10" cy="-78" r="10"/><circle cx="20" cy="-74" r="8"/></g></g>`;
 const lantern = (x,y) => `<g transform="translate(${x} ${y})"><path d="M0 -14 v6" stroke="#333" stroke-width="2"/><ellipse cx="0" cy="6" rx="10" ry="13" fill="#ef4b5c"/><rect x="-5" y="-9" width="10" height="3" fill="#333"/><rect x="-5" y="18" width="10" height="3" fill="#333"/></g>`;
+const grid = (rows,cols,f,extra=0) => Array.from({length:rows},(_,i)=>Array.from({length:cols+extra},(_,j)=>f(i,j)).join("")).join("");
+const wallPat = k => ({ liso:()=>"",
+  lunares:()=>grid(7,9,(i,j)=>`<circle cx="${j*42+(i%2)*21+8}" cy="${i*42+16}" r="7"/>`),
+  flores:()=>grid(6,7,(i,j)=>{ const x=j*56+(i%2)*28+12, y=i*50+20; return `<g transform="translate(${x} ${y})"><circle cx="0" cy="-7" r="5"/><circle cx="7" cy="-1" r="5"/><circle cx="4" cy="7" r="5"/><circle cx="-4" cy="7" r="5"/><circle cx="-7" cy="-1" r="5"/><circle r="3.5" fill="#fff"/></g>`; }),
+  cuadros:()=>`<g opacity=".55">${Array.from({length:9},(_,i)=>`<rect x="${i*42}" width="21" height="300"/>`).join("")}${Array.from({length:7},(_,i)=>`<rect y="${i*42}" width="360" height="21"/>`).join("")}</g>`,
+  estrellas:()=>grid(6,7,(i,j)=>`<path transform="translate(${j*56+(i%2)*28+12} ${i*50+20})" d="M0 -10 L3 -3 L10 -3 L4.5 2 L6.5 9 L0 5 L-6.5 9 L-4.5 2 L-10 -3 L-3 -3z"/>`),
+  azulejos:()=>`${Array.from({length:10},(_,i)=>`<rect x="${i*36}" width="3" height="300"/>`).join("")}${Array.from({length:9},(_,i)=>`<rect y="${i*36}" width="360" height="3"/>`).join("")}`,
+  ladrillos:()=>grid(13,7,(i,j)=>`<rect x="${j*56-(i%2)*28+2}" y="${i*23+2}" width="51" height="18" rx="2"/>`)
+}[k]||(()=>Array.from({length:12},(_,i)=>`<rect x="${i*32}" y="0" width="14" height="300"/>`).join("")))();
+const floorPat = (k,c) => ({ liso:()=>"",
+  ajedrez:()=>`<g fill="${c}">${grid(5,9,(i,j)=>(i+j)%2?"":`<rect x="${j*40}" y="${284+i*40}" width="40" height="40"/>`)}</g>`,
+  espiga:()=>`<g stroke="${c}" stroke-width="2.5" fill="none">${Array.from({length:9},(_,i)=>`<path d="M0 ${300+i*24} ${Array.from({length:12},(_,j)=>`l15 ${j%2?16:-16} l15 ${j%2?-16:16}`).join(" ")}"/>`).join("")}</g>`
+}[k]||(()=>`<g stroke="${c}" stroke-width="2">${[310,350,400,450].map(y=>`<path d="M0 ${y} H360"/>`).join("")}</g>`))();
 const SCENES = {
   map: () => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
     <rect width="360" height="480" fill="#8fd3f4"/><g stroke="#fff" stroke-width="2" opacity=".5" fill="none"><path d="M20 40 q10 -6 20 0M290 440 q10 -6 20 0M300 60 q10 -6 20 0M30 430 q10 -6 20 0"/></g>
@@ -300,11 +313,17 @@ const SCENES = {
     ${cloud(40,40,1)}${cloud(260,30,.8)}${sakura(300,200,.5)}${sakura(60,250,.45)}
     <g fill="#5aa64a">${[[90,200],[100,214],[262,250],[280,236],[230,390],[248,404]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="9"/>`).join("")}</g>
    </svg>`,
-  home: (w1="#ffe9ef",w2="#ffd9e3",fl="#e9c79a",fl2="#d8b080") => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
-    <rect width="360" height="300" fill="${w1}"/><g fill="${w2}">${Array.from({length:12},(_,i)=>`<rect x="${i*32}" y="0" width="14" height="300"/>`).join("")}</g>
-    <rect y="280" width="360" height="200" fill="${fl}"/><g stroke="${fl2}" stroke-width="2">${[310,350,400,450].map(y=>`<path d="M0 ${y} H360"/>`).join("")}</g>
+  // wp, fp: patterns of the wall and the floor (names in L.paint)
+  home: (w1="#ffe9ef",w2="#ffd9e3",fl="#e9c79a",fl2="#d8b080",wp="rayas",fp="tablas") => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
+    <rect width="360" height="300" fill="${w1}"/><g fill="${w2}">${wallPat(wp)}</g>
+    <rect y="280" width="360" height="200" fill="${fl}"/>${floorPat(fp,fl2)}
     <rect x="120" y="60" width="120" height="110" rx="6" fill="#bfe4fb" stroke="#fff" stroke-width="8"/><path d="M180 60 v110 M120 115 h120" stroke="#fff" stroke-width="6"/>${cloud(150,100,.6)}
     <rect y="276" width="360" height="8" fill="#d6a974"/>
+   </svg>`,
+  patio: (s1="#c4e2f7",s2="#e9f6ff",f1="#e0a07c",f2="#c8835f") => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
+    ${sky(s1,s2)}${cloud(60,70,.9)}${cloud(250,110,.7)}
+    <rect y="236" width="360" height="244" fill="${f1}"/><g fill="${f2}" opacity=".55">${grid(4,8,(i,j)=>`<path d="M${j*45+(i%2)*45-45} ${240+i*60} h45 l0 60 h-45z" opacity="${j%2?0:1}"/>`,1)}</g>
+    <g fill="#fff" stroke="#d8cfc4">${Array.from({length:13},(_,i)=>`<rect x="${i*30+2}" y="194" width="9" height="46" rx="4"/>`).join("")}</g><rect y="188" width="360" height="9" rx="3" fill="#fff" stroke="#d8cfc4"/><rect y="236" width="360" height="7" fill="#b9a894"/>
    </svg>`,
   garden: () => `<svg viewBox="0 0 360 480" preserveAspectRatio="xMidYMid slice">
     ${sky("#c4e2f7","#e9f6ff")}${cloud(60,60,.9)}${cloud(250,90,.7)}
