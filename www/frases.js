@@ -1,6 +1,15 @@
 // One everyday sentence for a word, for the level quiz: word | sentence with *the word as it is used* | Hebrew.
 // Words that already appear in the stories, the radio or the chats get their sentence from there (quizSentence in game.js).
 LANG_ES.frases = `
+yo|*Yo* pago la cena y vos el postre.|אני משלמת על ארוחת הערב ואת על הקינוח.
+vos|¿Y *vos* de dónde sos?|ואת, מאיפה את?
+él|*Él* es el hermano de Sofi.|הוא האח של סופי.
+ella|*Ella* es mi mejor amiga.|היא החברה הכי טובה שלי.
+nosotros|*Nosotros* llegamos primeros a la fiesta.|אנחנו הגענו ראשונים למסיבה.
+nosotras|*Nosotras* somos hermanas.|אנחנו אחיות.
+ellos|*Ellos* son mis vecinos.|הם השכנים שלי.
+ellas|*Ellas* son mis primas.|הן בנות הדודות שלי.
+usted|¿*Usted* es el doctor?|אתה הרופא?
 mal|Dormí re *mal* anoche.|ישנתי ממש רע אתמול בלילה.
 el arroz|Compré *arroz* para hacer sushi.|קניתי אורז כדי להכין סושי.
 la manzana|Me como una *manzana* a la mañana.|אני אוכלת תפוח בבוקר.

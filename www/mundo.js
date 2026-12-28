@@ -235,6 +235,7 @@ LANG_ES.faro = {
   donde:{l:["a la izquierda","משמאל"],r:["a la derecha","מימין"],u:["arriba","למעלה"],d:["abajo","למטה"]}
 };
 LANG_ES.juegos = {
+  fotos:["¿Quién es?","מי בתמונה?"],
   tarjetas:["Las tarjetas","כרטיסיות"], memo:["El Memotest","משחק הזיכרון"], arrastrar:["Unir palabras","להתאים מילים"],
   hi:["¿A qué jugamos hoy?","במה נשחק היום?"], bien:["¡Muy bien! ¿Jugamos otra?","כל הכבוד! עוד משחק?"]
 };
